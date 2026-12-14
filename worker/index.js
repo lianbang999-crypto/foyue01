@@ -1,7 +1,7 @@
 // 佛乐 Worker：/audio/<桶别名>/<key> 从对应 R2 桶流式提供音频（支持 Range 分段），
 // 其余请求交给静态资源（public/，含文库文本 /text/*）。与旧站基础设施完全独立。
 
-import { SSR_PATH, serveSSR, serveSitemap } from './ssr.js';
+import { SSR_PATH, serveSSR, serveSitemap, serveLlms } from './ssr.js';
 import { serveCss } from './css.js';
 import { serveLian, serveSync, serveGongxiu } from './lian.js';
 
@@ -17,6 +17,12 @@ const BUCKETS = {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // www 与裸域原是同一份内容两个地址：爬虫从 www 进来时，robots 里的 sitemap 指向另一个主机，
+    // 有的抓取器因此不认；搜索引擎也得自己猜哪个是正本。一律 301 收归裸域（与 canonical 一致）。
+    if (url.hostname === 'www.foyue.org') {
+      url.hostname = 'foyue.org';
+      return Response.redirect(url.toString(), 301);
+    }
     if (url.pathname.startsWith('/audio/')) {
       return serveAudio(request, env, url);
     }
@@ -94,6 +100,10 @@ export default {
     // sitemap 按目录实时生成，收新内容时不必手工维护
     if (url.pathname === '/sitemap.xml') {
       return serveSitemap(env, url.origin);
+    }
+    // 给 AI 助手的站点说明，同样按目录实时生成
+    if (url.pathname === '/llms.txt') {
+      return serveLlms(env, url.origin);
     }
     return env.ASSETS.fetch(request);
   },

@@ -12,7 +12,20 @@ const SITE = 'https://foyue.org';
 const SITE_NAME = '佛乐 · 净土法音';
 
 /** 命中即走 SSR。这四段前缀与 public/ 下的实际目录（css/img/js/text）不重名。 */
-export const SSR_PATH = /^\/(read|wkseries|qa|series)(\/|$)/;
+export const SSR_PATH = /^\/(read|wkseries|qa|series|wenku|ting)(\/|$)/;
+
+/* 面包屑：搜索结果显示层级路径，也给 AI 摘要标明出处所在的板块 */
+function crumbs(...items) {
+  return {
+    '@type': 'BreadcrumbList',
+    itemListElement: [['首页', SITE + '/'], ...items].map(([name, item], i) => ({
+      '@type': 'ListItem', position: i + 1, name, item,
+    })),
+  };
+}
+
+/* 音频桶 → 主讲。仅列 worker/index.js 的 BUCKETS 注释里写明了人的桶 */
+const BUCKET_AUTHOR = { daan: '大安法师' };
 
 const esc = (s) => String(s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -78,17 +91,19 @@ async function pageRead(env, origin, sid, n) {
       { rel: 'next', href: next ? `${SITE}/read/${sid}/${next.n}` : null },
       { rel: 'up', href: `${SITE}/wkseries/${sid}` },
     ].filter((l) => l.href),
-    jsonld: {
-      '@context': 'https://schema.org',
+    jsonld: [{
       '@type': 'Article',
       headline: chap.title,
+      description: summarize(paras.join(' ')),
+      url: `${SITE}/read/${sid}/${chap.n}`,
       articleSection: s.title,
       inLanguage: 'zh-Hans',
       isPartOf: { '@type': 'Book', name: s.title, url: `${SITE}/wkseries/${sid}` },
       publisher: { '@id': `${SITE}/#organization` },
       mainEntityOfPage: `${SITE}/read/${sid}/${chap.n}`,
       wordCount: chap.chars || undefined,
-    },
+    }, crumbs(['阅读', `${SITE}/wenku`], [s.title, `${SITE}/wkseries/${sid}`],
+      [chap.title, `${SITE}/read/${sid}/${chap.n}`])],
   };
 }
 
@@ -109,17 +124,17 @@ async function pageWkSeries(env, origin, sid) {
         `<li><a href="/read/${esc(sid)}/${c.n}">${esc(c.title)}</a></li>`).join('')
       + '</ol>',
     links: [],
-    jsonld: {
-      '@context': 'https://schema.org',
+    jsonld: [{
       '@type': 'Book',
       name: s.title,
+      url: `${SITE}/wkseries/${sid}`,
       inLanguage: 'zh-Hans',
       numberOfPages: s.count,
       publisher: { '@id': `${SITE}/#organization` },
       hasPart: s.chapters.map((c) => ({
         '@type': 'Chapter', name: c.title, position: c.n, url: `${SITE}/read/${sid}/${c.n}`,
       })),
-    },
+    }, crumbs(['阅读', `${SITE}/wenku`], [s.title, `${SITE}/wkseries/${sid}`])],
   };
 }
 
@@ -142,16 +157,23 @@ async function pageQa(env, origin, n) {
       + paras.map((x) => `<p>${esc(x)}</p>`).join(''),
     links: [],
     // 问答天然是 QAPage：命中「某某怎么办」这类长尾搜索时可出富摘要
-    jsonld: {
-      '@context': 'https://schema.org',
+    jsonld: [{
       '@type': 'QAPage',
+      url: `${SITE}/qa/${i}`,
       inLanguage: 'zh-Hans',
+      publisher: { '@id': `${SITE}/#organization` },
       mainEntity: {
         '@type': 'Question',
         name: item.title,
-        acceptedAnswer: { '@type': 'Answer', text: summarize(paras.join('\n'), 1200) },
+        text: item.title,
+        answerCount: 1,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: summarize(paras.join('\n'), 1200),
+          url: `${SITE}/qa/${i}`,
+        },
       },
-    },
+    }, crumbs(['学佛问答', `${SITE}/qa`], [item.title, `${SITE}/qa/${i}`])],
   };
 }
 
@@ -178,14 +200,113 @@ async function pageSeries(env, origin, sid, ep) {
         `<li><a href="/series/${esc(sid)}/${i + 1}">${esc(e.title)}</a></li>`).join('')
       + '</ol>',
     links: [],
-    jsonld: {
-      '@context': 'https://schema.org',
+    jsonld: [{
       '@type': 'PodcastSeries',
       name: s.title,
+      url: `${SITE}/series/${sid}`,
+      genre: s.cat || undefined,
       inLanguage: 'zh-Hans',
       numberOfEpisodes: s.count,
+      author: BUCKET_AUTHOR[s.bucket]
+        ? { '@type': 'Person', name: BUCKET_AUTHOR[s.bucket] } : undefined,
       publisher: { '@id': `${SITE}/#organization` },
-    },
+    }, crumbs(['听经', `${SITE}/ting`], [s.title, `${SITE}/series/${sid}`])],
+  };
+}
+
+/* ============ 板块目录页（爬虫入口） ============
+   全站导航原本全是 #锚点，爬虫从首页出发一条链接也跟不进去。这三页给
+   「阅读 / 听经 / 问答」各开一条真实路径，正文即该板块的完整篇目清单，
+   这三页不挂进主站导航（主站界面不动），只经 sitemap、llms.txt 与外部链接抵达。
+   页面带 hub 标记：前端脚本加载前先把地址换成对应板块的 hash，SPA 照常落到该板块。 */
+
+async function pageWenkuHub(env, origin) {
+  const lib = await assetJson(env, origin, '/library.json');
+  const total = lib.series.reduce((n, s) => n + s.count, 0);
+  return {
+    title: `阅读 · 净土讲记文库 · ${SITE_NAME}`,
+    desc: `净土讲记文库：${lib.series.length} 部讲记、${total} 篇文字实录，在线阅读，字号可调。`,
+    canonical: `${SITE}/wenku`,
+    hash: '#wenku',
+    hub: true,
+    body: `<p class="reader-sub">阅读</p><h2>净土讲记文库</h2>`
+      + `<p>收录 ${lib.series.length} 部讲记、${total} 篇文字实录。`
+      + `另有<a href="/qa">学佛问答</a>可按题检索。</p><ul>`
+      + lib.series.map((s) =>
+        `<li><a href="/wkseries/${esc(s.id)}">${esc(s.title)}</a>（${s.count} 篇）</li>`).join('')
+      + '</ul>',
+    links: [],
+    jsonld: [{
+      '@type': 'CollectionPage',
+      name: '净土讲记文库',
+      url: `${SITE}/wenku`,
+      inLanguage: 'zh-Hans',
+      isPartOf: { '@id': `${SITE}/#website` },
+      hasPart: lib.series.map((s) => ({
+        '@type': 'Book', name: s.title, url: `${SITE}/wkseries/${s.id}`,
+      })),
+    }, crumbs(['阅读', `${SITE}/wenku`])],
+  };
+}
+
+async function pageTingHub(env, origin) {
+  const cat = await assetJson(env, origin, '/catalog.json');
+  // 按类别成组（讲经、讲座、问答、诗偈、故事、传记、有声书、课诵），保持目录原有顺序
+  const groups = new Map();
+  for (const s of cat.series) {
+    const k = s.cat || '其他';
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(s);
+  }
+  const eps = cat.series.reduce((n, s) => n + (s.count || 0), 0);
+  return {
+    title: `听经 · 讲经音频 · ${SITE_NAME}`,
+    desc: `在线听经：${[...groups.keys()].join('、')}，共 ${cat.series.length} 个系列、${eps} 集。`,
+    canonical: `${SITE}/ting`,
+    hash: '#ting',
+    hub: true,
+    body: `<p class="reader-sub">听经</p><h2>讲经音频</h2>`
+      + `<p>${[...groups.keys()].join('、')}，共 ${cat.series.length} 个系列、${eps} 集。</p>`
+      + [...groups].map(([k, list]) => `<h3>${esc(k)}</h3><ul>`
+        + list.map((s) =>
+          `<li><a href="/series/${esc(s.id)}">${esc(s.title)}</a>（${s.count} 集）</li>`).join('')
+        + '</ul>').join(''),
+    links: [],
+    jsonld: [{
+      '@type': 'CollectionPage',
+      name: '讲经音频',
+      url: `${SITE}/ting`,
+      inLanguage: 'zh-Hans',
+      isPartOf: { '@id': `${SITE}/#website` },
+      hasPart: cat.series.map((s) => ({
+        '@type': 'PodcastSeries', name: s.title, url: `${SITE}/series/${s.id}`,
+      })),
+    }, crumbs(['听经', `${SITE}/ting`])],
+  };
+}
+
+async function pageQaHub(env, origin) {
+  const qa = await assetJson(env, origin, '/qa.json');
+  const items = qa.items.map((it, i) => ({ ...it, n: i + 1 })).filter((it) => it.text);
+  return {
+    title: `学佛问答 · 共 ${items.length} 条 · ${SITE_NAME}`,
+    desc: summarize(`学佛问答 ${items.length} 条：`
+      + items.slice(0, 12).map((it) => it.title).join('、')),
+    canonical: `${SITE}/qa`,
+    hash: '#wenda',
+    hub: true,
+    body: `<p class="reader-sub">问答</p><h2>学佛问答</h2>`
+      + `<p>共 ${items.length} 条，每条一问一答的文字实录。</p><ol>`
+      + items.map((it) => `<li><a href="/qa/${it.n}">${esc(it.title)}</a></li>`).join('')
+      + '</ol>',
+    links: [],
+    jsonld: [{
+      '@type': 'CollectionPage',
+      name: '学佛问答',
+      url: `${SITE}/qa`,
+      inLanguage: 'zh-Hans',
+      isPartOf: { '@id': `${SITE}/#website` },
+    }, crumbs(['学佛问答', `${SITE}/qa`])],
   };
 }
 
@@ -194,6 +315,9 @@ async function pageSeries(env, origin, sid, ep) {
 async function resolve(env, origin, pathname) {
   const seg = pathname.split('/').filter(Boolean).map(decodeURIComponent);
   const [kind, a, b] = seg;
+  if (kind === 'wenku' && !a) return pageWenkuHub(env, origin);
+  if (kind === 'ting' && !a) return pageTingHub(env, origin);
+  if (kind === 'qa' && !a) return pageQaHub(env, origin);
   if (kind === 'read' && a && b) return pageRead(env, origin, a, b);
   if (kind === 'wkseries' && a) return pageWkSeries(env, origin, a);
   if (kind === 'qa' && a) return pageQa(env, origin, a);
@@ -219,9 +343,14 @@ export async function serveSSR(request, env, url) {
 
   const head = [
     ...page.links.map((l) => `<link rel="${l.rel}" href="${esc(l.href)}">`),
-    `<script type="application/ld+json">${JSON.stringify(page.jsonld)}</script>`,
+    // </script> 不能出现在内联 JSON 里：标题等字段转义 <，防止提前闭合
+    `<script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org', '@graph': page.jsonld,
+    }).replace(/</g, '\\u003c')}</script>`,
     // 落点与正文出处交给 SPA：它据此直接路由到位，并沿用已渲染的正文不再取一次
     `<script>window.__SSR=${JSON.stringify({ hash: page.hash, path: page.path || null })}</script>`,
+    // 板块目录页：app.js 只认 /read /qa/n 等内容路径，目录页在它加载前先换成 hash
+    page.hub ? `<script>if(!location.hash)history.replaceState(null,'','/'+${JSON.stringify(page.hash)})</script>` : '',
   ].join('\n');
 
   const out = new HTMLRewriter()
@@ -257,27 +386,12 @@ export async function serveSitemap(env, origin) {
     assetJson(env, origin, '/qa.json'),
     assetJson(env, origin, '/catalog.json'),
   ]);
-
-  const urls = [{ loc: SITE + '/', pri: '1.0', freq: 'daily' }];
-  for (const s of lib.series) {
-    urls.push({ loc: `${SITE}/wkseries/${encodeURIComponent(s.id)}`, pri: '0.8', freq: 'monthly' });
-    for (const c of s.chapters) {
-      urls.push({ loc: `${SITE}/read/${encodeURIComponent(s.id)}/${c.n}`, pri: '0.7', freq: 'monthly' });
-    }
-  }
-  for (let i = 1; i <= qa.items.length; i++) {
-    if (qa.items[i - 1]?.text) urls.push({ loc: `${SITE}/qa/${i}`, pri: '0.6', freq: 'monthly' });
-  }
-  for (const s of cat.series) {
-    urls.push({ loc: `${SITE}/series/${encodeURIComponent(s.id)}`, pri: '0.7', freq: 'monthly' });
-  }
-
-  const lastmod = String(lib.generatedAt || '').slice(0, 10) || undefined;
+  const urls = sitemapUrls(lib, qa, cat);
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
     + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     + urls.map((u) => '  <url>\n'
       + `    <loc>${esc(u.loc)}</loc>\n`
-      + (lastmod ? `    <lastmod>${lastmod}</lastmod>\n` : '')
+      + (u.lastmod ? `    <lastmod>${u.lastmod}</lastmod>\n` : '')
       + `    <changefreq>${u.freq}</changefreq>\n`
       + `    <priority>${u.pri}</priority>\n`
       + '  </url>').join('\n')
@@ -286,6 +400,86 @@ export async function serveSitemap(env, origin) {
   return new Response(xml, {
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600, s-maxage=86400',
+    },
+  });
+}
+
+/** 全站网址清单（纯函数）：sitemap 与部署后的 IndexNow 通知（scripts/indexnow.mjs）共用 */
+export function sitemapUrls(lib, qa, cat) {
+  // lastmod 取各自数据文件的生成日期（讲记看 library、问答看 qa、音频看 catalog），
+  // 不再一律套用文库日期；首页随直播每日变化，不标 lastmod 以免标了个假日期
+  const day = (x) => String(x || '').slice(0, 10) || undefined;
+  const libDay = day(lib.generatedAt);
+  const qaDay = day(qa.generatedAt);
+  const catDay = day(cat.generatedAt);
+  const urls = [
+    { loc: SITE + '/', pri: '1.0', freq: 'daily' },
+    { loc: `${SITE}/wenku`, pri: '0.9', freq: 'weekly', lastmod: libDay },
+    { loc: `${SITE}/ting`, pri: '0.9', freq: 'weekly', lastmod: catDay },
+    { loc: `${SITE}/qa`, pri: '0.9', freq: 'weekly', lastmod: qaDay },
+  ];
+  for (const s of lib.series) {
+    urls.push({ loc: `${SITE}/wkseries/${encodeURIComponent(s.id)}`, pri: '0.8', freq: 'monthly', lastmod: libDay });
+    for (const c of s.chapters) {
+      urls.push({ loc: `${SITE}/read/${encodeURIComponent(s.id)}/${c.n}`, pri: '0.7', freq: 'monthly', lastmod: libDay });
+    }
+  }
+  for (let i = 1; i <= qa.items.length; i++) {
+    if (qa.items[i - 1]?.text) urls.push({ loc: `${SITE}/qa/${i}`, pri: '0.6', freq: 'monthly', lastmod: qaDay });
+  }
+  for (const s of cat.series) {
+    urls.push({ loc: `${SITE}/series/${encodeURIComponent(s.id)}`, pri: '0.7', freq: 'monthly', lastmod: catDay });
+  }
+
+  return urls;
+}
+
+/* ============ llms.txt ============
+   给 AI 助手的站点说明（llmstxt.org 约定）：一段简介 + 各板块真实路径。
+   与 sitemap 同样按目录实时生成，收新内容不必手改。 */
+
+export async function serveLlms(env, origin) {
+  const [lib, qa, cat] = await Promise.all([
+    assetJson(env, origin, '/library.json'),
+    assetJson(env, origin, '/qa.json'),
+    assetJson(env, origin, '/catalog.json'),
+  ]);
+  const chapters = lib.series.reduce((n, s) => n + s.count, 0);
+  const qaN = qa.items.filter((it) => it.text).length;
+  const eps = cat.series.reduce((n, s) => n + (s.count || 0), 0);
+  const lines = [
+    `# ${SITE_NAME}`,
+    '',
+    `> 净土法音道场：讲经音频、净土讲记文字实录、学佛问答与念佛计数。`
+      + `收录讲记 ${lib.series.length} 部 ${chapters} 篇、问答 ${qaN} 条、音频 ${cat.series.length} 个系列 ${eps} 集。`
+      + '正文为简体中文。',
+    '',
+    '引用时请注明出处页面的网址。每篇讲记与问答都有独立网址，正文直接写在页面 HTML 中。',
+    '',
+    '## 板块',
+    '',
+    `- [净土讲记文库](${SITE}/wenku)：全部讲记的篇目清单`,
+    `- [学佛问答](${SITE}/qa)：全部问答的题目清单`,
+    `- [讲经音频](${SITE}/ting)：讲经、讲座、有声书与佛号念诵的系列清单`,
+    '',
+    '## 讲记',
+    '',
+    ...lib.series.map((s) => `- [${s.title}](${SITE}/wkseries/${encodeURIComponent(s.id)})：${s.count} 篇`),
+    '',
+    '## 音频系列',
+    '',
+    ...cat.series.map((s) => `- [${s.title}](${SITE}/series/${encodeURIComponent(s.id)})：${s.cat || ''}，${s.count} 集`),
+    '',
+    '## Optional',
+    '',
+    `- [Sitemap](${SITE}/sitemap.xml)：全部页面网址`,
+    '- [印光法师文钞 · 文白对照](https://wenchao.foyue.org/llms.txt)：同站分站，印光大师文钞原文与白话',
+    '',
+  ];
+  return new Response(lines.join('\n'), {
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
       'Cache-Control': 'public, max-age=3600, s-maxage=86400',
     },
   });
