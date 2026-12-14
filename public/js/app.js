@@ -76,6 +76,10 @@ async function init() {
   if (!location.hash) {
     const m = location.pathname.match(/^\/(read|wkseries|qa|series)\/(.+?)\/?$/);
     if (m) history.replaceState(null, '', `/#${m[1]}/${m[2]}`);
+    // 板块目录页（/wenku /ting /qa，见 worker/ssr.js）落到对应板块
+    const hub = { wenku: '#wenku', ting: '#ting', qa: '#wenda' }[
+      (location.pathname.match(/^\/(wenku|ting|qa)\/?$/) || [])[1]];
+    if (hub) history.replaceState(null, '', '/' + hub);
   }
   // 入口域名感知（同一 Worker，不拆站）：无锚点访问默认直达对应模块
   if (!location.hash) {
@@ -574,13 +578,13 @@ function readCardHtml(label) {
 
 // 首页四门（发现枢纽）：图标一律 24 格线描，朱砂点睛；副题让位于内容，只留门名
 const HOME_DOORS = [
-  { href: '#ting', name: '听经',
+  { href: '/ting', hash: '#ting', name: '听经',
     icon: '<circle cx="12" cy="12" r="8.6"/><path d="M10.2 8.9v6.2l5.3-3.1z" fill="currentColor" stroke="none"/>' },
   { href: '#shu', name: '有声书',
     icon: '<path d="M12 6c-1.8-1.4-4.2-1.8-7-1.6v13.2c2.8-.2 5.2.2 7 1.6 1.8-1.4 4.2-1.8 7-1.6V4.4c-2.8-.2-5.2.2-7 1.6z"/><path d="M12 6v13.2"/>' },
   { href: '#count', name: '念佛',
     icon: '<path d="M12 4.5c2.2 3 2.2 6.7 0 9.7-2.2-3-2.2-6.7 0-9.7z"/><path d="M6.2 8c2.8.9 4.6 3.1 4.8 6.4-3-.6-4.8-3-4.8-6.4zM17.8 8c-2.8.9-4.6 3.1-4.8 6.4 3-.6 4.8-3 4.8-6.4z"/><path d="M4.5 15c2.3 3 12.7 3 15 0-1.6 4.2-13.4 4.2-15 0z"/>' },
-  { href: '#wenku', name: '阅读',
+  { href: '/wenku', hash: '#wenku', name: '阅读',
     icon: '<rect x="5" y="4" width="14" height="16" rx="2.2"/><path d="M8.6 4v16"/><path d="M11.6 9.2h4.6M11.6 13h4.6"/>' },
 ];
 
@@ -649,7 +653,7 @@ function buildHome() {
 
   // 四门一行（听经 / 有声书 / 念佛 / 阅读）——只占一行，把首屏让给内容
   html += '<nav class="home-doors" aria-label="板块入口">' + HOME_DOORS.map((d) =>
-    `<a class="door" href="${d.href}">
+    `<a class="door" href="${d.href}"${d.hash ? ` data-hash="${d.hash}"` : ''}>
       <span class="door-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d.icon}</svg></span>
       <span class="door-t">${d.name}</span></a>`).join('') + '</nav>';
 
@@ -1405,7 +1409,7 @@ async function renderReader(title, path, subtitle) {
     const normTitle = (x) => x.replace(/^\d+[\s.、]*/, '').replace(/\s/g, '');
     let start = 0;
     if (paras.length && normTitle(paras[0]) === normTitle(title)) start = 1;
-    body.innerHTML = `<p class="reader-sub">${esc(subtitle)}</p><h2>${esc(title)}</h2>` +
+    body.innerHTML = `<p class="reader-sub">${esc(subtitle)}</p><h1>${esc(title)}</h1>` +
       paras.slice(start).map((x) => `<p>${esc(x)}</p>`).join('');
   }
   applyHighlights();                   // 铺划线记号
@@ -1593,7 +1597,7 @@ const tts = { on: false, idx: 0, audio: null, nextUrl: null, nextIdx: -1 };
 function ttsParas() {
   // 可读段落：标题与正文（跳过篇眉与加载占位）
   return [...$('#readerBody').children]
-    .filter((el) => el.matches('h2, p:not(.reader-sub):not(.reader-loading)'));
+    .filter((el) => el.matches('h1, h2, p:not(.reader-sub):not(.reader-loading)'));
 }
 
 async function ttsFetch(text) {
@@ -2593,7 +2597,7 @@ function playerShare() {
 
 function readerShare() {
   if (!reader.path || !reader.title) return null;
-  const firstP = document.querySelector('#readerBody h2 ~ p')?.textContent || '';
+  const firstP = document.querySelector('#readerBody h1 ~ p')?.textContent || '';
   return {
     title: reader.title,
     sub: `《${reader.series}》· 佛乐净土法音`,
@@ -3055,6 +3059,17 @@ function saveDharma() {
 
 function bindEvents() {
   window.addEventListener('hashchange', route);
+
+  /* 导航链接的 href 是真实路径（给爬虫走），站内点击仍按 data-hash 切换，
+     不整页刷新 —— 否则正在播的经会断。新标签页打开（Ctrl/⌘/中键）照常走真实路径。 */
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[data-hash]');
+    if (!a || e.defaultPrevented || e.button !== 0
+      || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (location.hash === a.dataset.hash) route();
+    else location.hash = a.dataset.hash;
+  });
 
   /* 禁双击放大：CSS 的 touch-action: manipulation 在部分 iOS 上仍会「智能缩放」，补一道守卫。
      只拦非交互区域的第二次轻触——按钮/链接/输入一律放行，故念珠连点、佛号连点、发送连点均不受影响；

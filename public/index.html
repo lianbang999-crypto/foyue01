@@ -86,7 +86,7 @@
 <div class="sky" aria-hidden="true"></div>
 
 <header class="top">
-  <a class="brand" href="#home">
+  <a class="brand" href="/" data-hash="#home">
     <!-- 佛乐标志：飞天伎乐持排箫，莲花出水，法音流布（foyue.org 品牌标识）。
          用底图而非 <img>，好按昼夜换图且只下其中一张；名字由右侧「佛乐」承担 -->
     <span class="lotus" aria-hidden="true"></span>
@@ -96,12 +96,12 @@
     </span>
   </a>
   <nav class="tabs" aria-label="页面切换">
-    <a href="#home" data-tab="home">首页</a>
-    <a href="#ting" data-tab="ting">听经</a>
-    <a href="#wenku" data-tab="wenku">阅读</a>
+    <a href="/" data-hash="#home" data-tab="home">首页</a>
+    <a href="/ting" data-hash="#ting" data-tab="ting">听经</a>
+    <a href="/wenku" data-hash="#wenku" data-tab="wenku">阅读</a>
     <a href="#wode" data-tab="wode">我的</a>
   </nav>
-  <a class="ask-btn" href="#wenda" data-tab="wenda" aria-label="问法">
+  <a class="ask-btn" href="/qa" data-hash="#wenda" data-tab="wenda" aria-label="问法">
     <!-- 问法：圆话泡 + 问号（一望即「问」，与留言的方话泡区分） -->
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
       <path d="M3 16.5a9 9 0 1 1 3.9 3.9l-4.4 1.3a.8.8 0 0 1-1-1z"/>
@@ -113,6 +113,8 @@
 </header>
 
 <main id="main" tabindex="-1">
+  <!-- 全站唯一 h1（首页）。内容页由 worker/ssr.js 移除此行，以正文标题为 h1 -->
+  <h1 class="site-h1 sr-only">佛乐 · 净土法音：听经、阅读、念佛与问法</h1>
 
   <!-- 首页：今日修行案头 -->
   <section id="view-home" class="view">
@@ -815,13 +817,13 @@
 
 <!-- 移动端底部导航 -->
 <nav class="bottom-nav" aria-label="底部导航">
-  <a href="#home" data-tab="home">
+  <a href="/" data-hash="#home" data-tab="home">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 11.5 12 4.5l7.5 7"/><path d="M6.5 10.2V19.5h11v-9.3"/></svg>
     <span>首页</span></a>
-  <a href="#ting" data-tab="ting">
+  <a href="/ting" data-hash="#ting" data-tab="ting">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M10.2 8.9v6.2l5.3-3.1z" fill="currentColor" stroke="none"/></svg>
     <span>听经</span></a>
-  <a href="#wenku" data-tab="wenku">
+  <a href="/wenku" data-hash="#wenku" data-tab="wenku">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="16" rx="2.2"/><path d="M8.6 4v16"/><path d="M11.6 9.2h4.6M11.6 13h4.6"/></svg>
     <span>阅读</span></a>
   <a href="#wode" data-tab="wode">
