@@ -83,7 +83,7 @@ async function pageRead(env, origin, sid, n) {
     hash: `#read/${sid}/${chap.n}`,
     path: chap.path,
     // 注入阅读器正文槽。结构与 renderReader 生成的一致，SPA 接管后无缝。
-    body: `<p class="reader-sub">${esc(s.title)}</p><h1>${esc(chap.title)}</h1>`
+    body: `<p class="reader-sub">${esc(s.title)}</p><h2>${esc(chap.title)}</h2>`
       + paras.map((x) => `<p>${esc(x)}</p>`).join(''),
     // 上一篇/下一篇给爬虫留出爬行路径，孤岛页面不易被收录
     links: [
@@ -118,7 +118,7 @@ async function pageWkSeries(env, origin, sid) {
     canonical: `${SITE}/wkseries/${sid}`,
     hash: `#wkseries/${sid}`,
     // 目录页正文即篇目清单，每篇一条真实链接供爬虫深入
-    body: `<p class="reader-sub">净土讲记</p><h1>${esc(s.title)}</h1>`
+    body: `<p class="reader-sub">净土讲记</p><h2>${esc(s.title)}</h2>`
       + `<p>全 ${s.count} 篇。</p><ol>`
       + s.chapters.map((c) =>
         `<li><a href="/read/${esc(sid)}/${c.n}">${esc(c.title)}</a></li>`).join('')
@@ -153,7 +153,7 @@ async function pageQa(env, origin, n) {
     canonical: `${SITE}/qa/${i}`,
     hash: `#qa/${i}`,
     path: item.text,
-    body: `<p class="reader-sub">学佛问答</p><h1>${esc(item.title)}</h1>`
+    body: `<p class="reader-sub">学佛问答</p><h2>${esc(item.title)}</h2>`
       + paras.map((x) => `<p>${esc(x)}</p>`).join(''),
     links: [],
     // 问答天然是 QAPage：命中「某某怎么办」这类长尾搜索时可出富摘要
@@ -194,7 +194,7 @@ async function pageSeries(env, origin, sid, ep) {
       + eps.slice(0, 10).map((e) => e.title).join('、')),
     canonical: `${SITE}/series/${sid}`,
     hash: epOk ? `#series/${sid}/${n}` : `#series/${sid}`,
-    body: `<p class="reader-sub">${esc(s.cat || '讲经')}</p><h1>${esc(s.title)}</h1>`
+    body: `<p class="reader-sub">${esc(s.cat || '讲经')}</p><h2>${esc(s.title)}</h2>`
       + `<p>共 ${s.count} 集${hours ? `，约 ${hours} 小时` : ''}。</p><ol>`
       + eps.map((e, i) =>
         `<li><a href="/series/${esc(sid)}/${i + 1}">${esc(e.title)}</a></li>`).join('')
@@ -217,7 +217,8 @@ async function pageSeries(env, origin, sid, ep) {
 /* ============ 板块目录页（爬虫入口） ============
    全站导航原本全是 #锚点，爬虫从首页出发一条链接也跟不进去。这三页给
    「阅读 / 听经 / 问答」各开一条真实路径，正文即该板块的完整篇目清单，
-   顶栏与底栏导航也改指这里（站内点击仍走 hash，不整页刷新）。 */
+   这三页不挂进主站导航（主站界面不动），只经 sitemap、llms.txt 与外部链接抵达。
+   页面带 hub 标记：前端脚本加载前先把地址换成对应板块的 hash，SPA 照常落到该板块。 */
 
 async function pageWenkuHub(env, origin) {
   const lib = await assetJson(env, origin, '/library.json');
@@ -227,7 +228,8 @@ async function pageWenkuHub(env, origin) {
     desc: `净土讲记文库：${lib.series.length} 部讲记、${total} 篇文字实录，在线阅读，字号可调。`,
     canonical: `${SITE}/wenku`,
     hash: '#wenku',
-    body: `<p class="reader-sub">阅读</p><h1>净土讲记文库</h1>`
+    hub: true,
+    body: `<p class="reader-sub">阅读</p><h2>净土讲记文库</h2>`
       + `<p>收录 ${lib.series.length} 部讲记、${total} 篇文字实录。`
       + `另有<a href="/qa">学佛问答</a>可按题检索。</p><ul>`
       + lib.series.map((s) =>
@@ -262,9 +264,10 @@ async function pageTingHub(env, origin) {
     desc: `在线听经：${[...groups.keys()].join('、')}，共 ${cat.series.length} 个系列、${eps} 集。`,
     canonical: `${SITE}/ting`,
     hash: '#ting',
-    body: `<p class="reader-sub">听经</p><h1>讲经音频</h1>`
+    hub: true,
+    body: `<p class="reader-sub">听经</p><h2>讲经音频</h2>`
       + `<p>${[...groups.keys()].join('、')}，共 ${cat.series.length} 个系列、${eps} 集。</p>`
-      + [...groups].map(([k, list]) => `<h2>${esc(k)}</h2><ul>`
+      + [...groups].map(([k, list]) => `<h3>${esc(k)}</h3><ul>`
         + list.map((s) =>
           `<li><a href="/series/${esc(s.id)}">${esc(s.title)}</a>（${s.count} 集）</li>`).join('')
         + '</ul>').join(''),
@@ -291,7 +294,8 @@ async function pageQaHub(env, origin) {
       + items.slice(0, 12).map((it) => it.title).join('、')),
     canonical: `${SITE}/qa`,
     hash: '#wenda',
-    body: `<p class="reader-sub">问答</p><h1>学佛问答</h1>`
+    hub: true,
+    body: `<p class="reader-sub">问答</p><h2>学佛问答</h2>`
       + `<p>共 ${items.length} 条，每条一问一答的文字实录。</p><ol>`
       + items.map((it) => `<li><a href="/qa/${it.n}">${esc(it.title)}</a></li>`).join('')
       + '</ol>',
@@ -345,6 +349,8 @@ export async function serveSSR(request, env, url) {
     }).replace(/</g, '\\u003c')}</script>`,
     // 落点与正文出处交给 SPA：它据此直接路由到位，并沿用已渲染的正文不再取一次
     `<script>window.__SSR=${JSON.stringify({ hash: page.hash, path: page.path || null })}</script>`,
+    // 板块目录页：app.js 只认 /read /qa/n 等内容路径，目录页在它加载前先换成 hash
+    page.hub ? `<script>if(!location.hash)history.replaceState(null,'','/'+${JSON.stringify(page.hash)})</script>` : '',
   ].join('\n');
 
   const out = new HTMLRewriter()
@@ -358,8 +364,6 @@ export async function serveSSR(request, env, url) {
     .on('meta[name="twitter:title"]', { element(e) { e.setAttribute('content', page.title); } })
     .on('meta[name="twitter:description"]', { element(e) { e.setAttribute('content', page.desc); } })
     .on('head', { element(e) { e.append(head, { html: true }); } })
-    // 首页壳里的站名 h1 只属于首页；内容页以正文标题为唯一 h1
-    .on('h1.site-h1', { element(e) { e.remove(); } })
     // 正文进阅读器槽位；body 上标出落点，样式与 SPA 路由后完全一致
     .on('#readerBody', { element(e) { e.setInnerContent(page.body, { html: true }); } })
     .on('body', { element(e) { e.setAttribute('data-view', 'reader'); e.setAttribute('data-ssr', '1'); } })

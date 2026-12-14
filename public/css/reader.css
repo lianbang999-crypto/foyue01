@@ -41,9 +41,8 @@ body[data-view="reader"] .bottom-nav { transition: transform 0.35s var(--e-io); 
   line-height: 2.05; letter-spacing: 0.03em; color: var(--ink);
 }
 .reader .reader-sub { color: var(--accent); font-size: 0.78rem; letter-spacing: 0.2em; margin-bottom: 6px; }
-/* 篇题为 h1（每页唯一）；目录页的分类小标题为 h2，同一款式 */
-.reader h1, .reader h2 { font-size: 1.35em; letter-spacing: 0.05em; margin-bottom: 0.6em; line-height: 1.5; }
-.reader h1::after, .reader h2::after {
+.reader h2 { font-size: 1.35em; letter-spacing: 0.05em; margin-bottom: 0.6em; line-height: 1.5; }
+.reader h2::after {
   content: ''; display: block; width: 56px; height: 1px; margin-top: 0.55em;
   background: linear-gradient(90deg, var(--gold-line), transparent);
 }
