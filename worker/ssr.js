@@ -386,7 +386,27 @@ export async function serveSitemap(env, origin) {
     assetJson(env, origin, '/qa.json'),
     assetJson(env, origin, '/catalog.json'),
   ]);
+  const urls = sitemapUrls(lib, qa, cat);
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
+    + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    + urls.map((u) => '  <url>\n'
+      + `    <loc>${esc(u.loc)}</loc>\n`
+      + (u.lastmod ? `    <lastmod>${u.lastmod}</lastmod>\n` : '')
+      + `    <changefreq>${u.freq}</changefreq>\n`
+      + `    <priority>${u.pri}</priority>\n`
+      + '  </url>').join('\n')
+    + '\n</urlset>\n';
 
+  return new Response(xml, {
+    headers: {
+      'Content-Type': 'application/xml; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600, s-maxage=86400',
+    },
+  });
+}
+
+/** 全站网址清单（纯函数）：sitemap 与部署后的 IndexNow 通知（scripts/indexnow.mjs）共用 */
+export function sitemapUrls(lib, qa, cat) {
   // lastmod 取各自数据文件的生成日期（讲记看 library、问答看 qa、音频看 catalog），
   // 不再一律套用文库日期；首页随直播每日变化，不标 lastmod 以免标了个假日期
   const day = (x) => String(x || '').slice(0, 10) || undefined;
@@ -412,22 +432,7 @@ export async function serveSitemap(env, origin) {
     urls.push({ loc: `${SITE}/series/${encodeURIComponent(s.id)}`, pri: '0.7', freq: 'monthly', lastmod: catDay });
   }
 
-  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
-    + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-    + urls.map((u) => '  <url>\n'
-      + `    <loc>${esc(u.loc)}</loc>\n`
-      + (u.lastmod ? `    <lastmod>${u.lastmod}</lastmod>\n` : '')
-      + `    <changefreq>${u.freq}</changefreq>\n`
-      + `    <priority>${u.pri}</priority>\n`
-      + '  </url>').join('\n')
-    + '\n</urlset>\n';
-
-  return new Response(xml, {
-    headers: {
-      'Content-Type': 'application/xml; charset=utf-8',
-      'Cache-Control': 'public, max-age=3600, s-maxage=86400',
-    },
-  });
+  return urls;
 }
 
 /* ============ llms.txt ============

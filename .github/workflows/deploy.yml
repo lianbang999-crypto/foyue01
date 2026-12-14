@@ -24,3 +24,13 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: '26421038b798983a846d930404453652'
+      # 部署完成后，把这次推送新增或改动的网址报给 IndexNow（Bing 等）。
+      # 只报有变动的网址；失败不影响部署结果。详见 scripts/indexnow.mjs
+      - name: Notify IndexNow
+        if: github.event_name == 'push'
+        continue-on-error: true
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git fetch --depth=1 origin "$BEFORE" || exit 0
+          node scripts/indexnow.mjs "$BEFORE"
