@@ -14,14 +14,23 @@ const BUCKETS = {
   dusong: 'AUDIO_DUSONG',       // 经典念诵
 };
 
+// 与 foyue.org 同一份内容的别名主机：一律 301/308 到 https://foyue.org 同路径
+const MIRROR_HOSTS = new Set(['www.foyue.org', 'fayin.uk', 'www.fayin.uk', 'bo.foyue.org']);
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     // www 与裸域原是同一份内容两个地址：爬虫从 www 进来时，robots 里的 sitemap 指向另一个主机，
     // 有的抓取器因此不认；搜索引擎也得自己猜哪个是正本。一律 301 收归裸域（与 canonical 一致）。
-    if (url.hostname === 'www.foyue.org') {
+    // fayin.uk、www.fayin.uk、bo.foyue.org 同理：也指到本 Worker、内容一模一样，一并收归，保留路径与查询串。
+    // 只认 MIRROR_HOSTS 里这几个确切主机名，k.fayin.uk 等别的子域不受影响。
+    // GET/HEAD 用 301；其余方法用 308，免得 POST 跳转后被浏览器改成 GET。
+    if (MIRROR_HOSTS.has(url.hostname)) {
       url.hostname = 'foyue.org';
-      return Response.redirect(url.toString(), 301);
+      url.protocol = 'https:';
+      url.port = '';
+      const m = request.method;
+      return Response.redirect(url.toString(), m === 'GET' || m === 'HEAD' ? 301 : 308);
     }
     if (url.pathname.startsWith('/audio/')) {
       return serveAudio(request, env, url);
