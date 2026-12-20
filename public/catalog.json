@@ -1,8 +1,8 @@
 {
  "name": "佛乐 · 净土法音",
- "generatedAt": "2026-07-02",
- "totalEpisodes": 912,
- "totalDur": 1444926,
+ "generatedAt": "2026-12-12",
+ "totalEpisodes": 914,
+ "totalDur": 1452442,
  "series": [
   {
    "id": "wlsjy",
@@ -6594,6 +6594,30 @@
      "key": "古琴佛号.mp3",
      "dur": 238,
      "size": 3812238
+    }
+   ]
+  },
+  {
+   "id": "zwk",
+   "bucket": "dusong",
+   "title": "东林寺早晚课",
+   "cat": "课诵",
+   "count": 2,
+   "totalDur": 7516,
+   "episodes": [
+    {
+     "i": 0,
+     "title": "早课",
+     "key": "东林寺早晚课/东林寺早课.m4a",
+     "dur": 3481,
+     "size": 20223281
+    },
+    {
+     "i": 1,
+     "title": "晚课",
+     "key": "东林寺早晚课/东林寺晚课.m4a",
+     "dur": 4035,
+     "size": 23693269
     }
    ]
   },

@@ -18,6 +18,9 @@
   "vectorize": [
     { "binding": "WENKU", "index_name": "foyue-wenku" }
   ],
+  // AI：Workers AI，问道海外用户的对话类上游（追问改写、检索式改写、生成），见 worker 的 CHAINS。
+  //     只管对话；嵌入仍是硅基流动的 bge-m3（Workers AI 的 bge-m3 试过不行，12-13）
+  "ai": { "binding": "AI" },
   // DB：直播留言存储（同修在此 + 管理后台）
   // KB：问道的全文（关键词）索引。与 Vectorize 里那 9084 块同一套 id，两路召回靠 id 对齐做 RRF 融合。
   //     单独一个库而不并进 DB：这边是几十 MB 的只读索引，随文库重建整表重灌；
@@ -32,7 +35,13 @@
     // 界面翻译（免费档）
     "SF_I18N_MODEL": "Qwen/Qwen3.5-9B",
     // 正文/经典翻译（OpenRouter 模型 ID，随时可换更强的，如 anthropic/claude-3.5-sonnet、qwen/qwen-max）
-    "OR_TRANSLATE_MODEL": "deepseek/deepseek-chat"
+    "OR_TRANSLATE_MODEL": "deepseek/deepseek-chat",
+    // 问道的对话类上游按地区挑（大陆：硅基流动 → DeepSeek；海外：Workers AI → OpenRouter → 硅基流动）
+    // DeepSeek 的 Key 是 secret：npx wrangler secret put DEEPSEEK_API_KEY。没设就跳过 DeepSeek
+    "DS_CHAT_MODEL": "deepseek-flash",
+    // Workers AI 模型；qwen3-30b-a3b-fp8 已于 2026-11-20 下架
+    "CF_CHAT_MODEL": "@cf/qwen/qwen3.8-27b"
+    // OpenRouter 问道用的模型：不设就用 OR_TRANSLATE_MODEL（OR_CHAT_MODEL 可另设）
   },
   // 接口限流：问道每 IP 每分钟 8 次；留言每 IP 每分钟 6 条；朗读每 IP 每分钟 20 段；
   // 界面翻译每 IP 每分钟 20 批；正文/经典翻译每 IP 每分钟 12 批（较重，走 OpenRouter）；

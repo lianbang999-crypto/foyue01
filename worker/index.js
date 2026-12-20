@@ -4,6 +4,7 @@
 import { SSR_PATH, serveSSR, serveSitemap, serveLlms } from './ssr.js';
 import { serveCss } from './css.js';
 import { serveLian, serveSync, serveGongxiu } from './lian.js';
+import { T2S_FROM, T2S_TO } from '../public/js/zh-t.js';
 
 const BUCKETS = {
   daan: 'AUDIO_DAAN',           // 大安法师讲经
@@ -37,6 +38,10 @@ export default {
     }
     if (url.pathname === '/api/ask') {
       return serveAsk(request, env, url, ctx);
+    }
+    // 只检索、不生成：给 lotus 的莲宝读原文后自己作答（问法页仍走 /api/ask）
+    if (url.pathname === '/api/ask/passages') {
+      return servePassages(request, env, url, ctx);
     }
     // 检索链路自检：部署后一眼看出各路是否真的接上了（尤其关键词索引建没建好）
     if (url.pathname === '/api/ask/health') {
@@ -759,21 +764,244 @@ const USE_RERANK = true;         // 交叉编码器重排
 const RERANK_MIN = 0.1;
 const ANSWER_CHARS = 700;        // 回复字数上限（软引导）
 const ASK_CACHE_TTL = 7 * 86400; // 答案缓存 7 天
+const PASSAGES_CACHE_TTL = 86400; // 只检索那道门的结果缓存 1 天
+const PASSAGES_MS = 20000;        // 只检索那道门：整问过了这么久就回 503，不让调用方干等
 // 检索/生成版本号，并入答案缓存键。**改了下面任何一处检索或提示词逻辑，都要把它加一** ——
 // 否则旧缓存会把新逻辑遮住，改了半天线上没动静，最难查。
-const RETRIEVAL_VERSION = 'r3';   // r2：加相关度下限 RERANK_MIN，离题问题改为直接拒答；r3：提示词允许小标题与要点列表（配合问法页语录式呈现）
+const RETRIEVAL_VERSION = 'r4';   // r2：加相关度下限 RERANK_MIN，离题问题改为直接拒答；r3：提示词允许小标题与要点列表（配合问法页语录式呈现）；r4：检索前转简体（繁体问题从前关键词一路几乎全空）
 
-/** 硅基流动 POST。timeout 到点即断——问道是流式的，某一步慢住会让人对着空屏干等。 */
-function sfPost(env, path, body, timeoutMs) {
+/* 每一步的时限。lotus App 等第一个字节最多 60 秒，问法页上的人也不该对着空屏干等一分钟。
+   2026-12-13 实测同一问卡过 128 秒（200、一个字没有）和 93 秒（502）：那时生成这一步没有时限，
+   上游排着队不回话，这边就一直陪着等。
+   最坏的一路：追问改写 4.5 + 检索式改写 4.5 + 嵌入 10 + 重排 10 + 生成首字 25 = 54 秒；
+   向量库、D1、取父段落不在里头，故生成首字的等待再按 FIRST_BYTE_MS 收窄，前面耗得久，这里就少等些。 */
+const EMBED_MS = 10000;            // 嵌入：两条短检索式平时不到一秒；超时就只用关键词那一路
+const RERANK_MS = 10000;           // 重排：十几段平时一两秒；超时保持融合序
+const GEN_FIRST_TOKEN_MS = 25000;  // 生成：这么久等不到第一个字就放弃，回 502（lotus 见 5xx 会再问）
+const GEN_STALL_MS = 20000;        // 生成：字出来以后，这么久没有下一个字就算断了，已发出的留着
+const FIRST_BYTE_MS = 55000;       // 一问从进门到第一个字的总时限
+const SLOW_MS = 30000;             // 一问过了这么久，耗时那行改用 warn
+
+/** 硅基流动 POST。timeout 到点即断——问道是流式的，某一步慢住会让人对着空屏干等。
+ *  给了 signal 就用它（生成那一步自己掌握什么时候断），不再另设时限。 */
+function sfPost(env, path, body, timeoutMs, signal) {
   const opts = {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.SILICONFLOW_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   };
-  if (timeoutMs && typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
+  if (signal) opts.signal = signal;
+  else if (timeoutMs && typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
     opts.signal = AbortSignal.timeout(timeoutMs);
   }
   return fetch(SF_BASE + path, opts);
+}
+
+/** 等 p 最多 ms 毫秒，到点抛 TimeoutError。p 本身不会因此停下：调用的人自己 abort。
+ *  不靠 abort 去打断一个挂着的 read() —— 各家运行时打不打断不一样，这样到点一定回得来。 */
+function within(p, ms, what) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new DOMException(what, 'TimeoutError')), Math.max(0, ms));
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
+/** 一问走过的每一步记成「步骤 耗时 结果」，答完合成一行日志（logAsk）。trace 为空就不记。 */
+function step(trace, name, t0, result) {
+  if (trace) trace.push(`${name} ${Date.now() - t0}ms ${result}`);
+}
+
+/** 一步失败了记成什么：超时单说 timeout，别的用错误名。 */
+function failLabel(e) {
+  return e && e.name === 'TimeoutError' ? 'timeout' : ((e && e.name) || 'error');
+}
+
+/** 一问一行：结局、从进门起的总耗时、每一步的耗时与结果。只记步骤，不记问了什么。
+ *  出了岔或过了 SLOW_MS 用 warn，平常用 log；wrangler tail 两样都看得到。 */
+function logAsk(trace, t0, outcome, bad) {
+  const total = Date.now() - t0;
+  const line = `[ask] ${outcome} ${total}ms | ${trace.join(' · ')}`;
+  if (bad || total > SLOW_MS) console.warn(line); else console.log(line);
+}
+
+/* ================= 对话类上游：按地区挑，一家不行换下一家 =================
+   用户 12-13 定的分法：大陆用硅基流动与 DeepSeek，海外用 Cloudflare，OpenRouter 备用（只给海外：大陆走不通）。
+     大陆（cf.country = CN）：硅基流动 → DeepSeek
+     海外：Workers AI → OpenRouter → 硅基流动（今天人人都走它，留作最后一道，不比今天差）
+   只管对话类的三步：追问改写、检索式改写、生成。嵌入与重排只有硅基流动有 ——
+   索引就是它的 bge-m3 建的（Workers AI 的 bge-m3 试过不行，DeepSeek 没有嵌入）；
+   嵌入坏了退到关键词那一路，重排坏了保持融合序，见 vectorSearch 与 rerankMatches。
+   没配 Key 或绑定的一家自动跳过，所以只配了硅基流动时一切照旧。 */
+const CHAINS = {
+  cn: ['sf', 'deepseek'],
+  intl: ['workersai', 'openrouter', 'sf'],
+};
+const SMALL_MS = 4500;             // 追问改写、检索式改写：几家合起来一共这么久，过了就用启发式
+const GEN_ATTEMPT_MS = 15000;      // 生成：不是最后一家时，等它第一个字最多这么久，留时间给下一家
+const GEN_MIN_ATTEMPT_MS = 5000;   // 生成：剩下的时间不到这么多，就不再换下一家了
+
+/** 大陆还是海外。看不出时（本地调试、没有 cf 的内部请求）按大陆算：那是今天的走法。 */
+function regionOf(request) {
+  const c = request && request.cf && request.cf.country;
+  return c && c !== 'CN' ? 'intl' : 'cn';
+}
+
+/** OpenAI 形的对话接口 POST。 */
+function chatPost(url, key, body, signal) {
+  return fetch(url, {
+    method: 'POST', signal,
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+/* 每一家：ready 看配了没有；call 发一次对话，回 OpenAI 形的 Response（流式时正文是 SSE）。
+   o = { role: 'small' | 'chat', messages, stream, max_tokens, temperature }。
+   各家都把「思考」关掉：要的是直接作答，思考只会拖慢第一个字。 */
+const CHAT = {
+  sf: {
+    ready: (env) => !!env.SILICONFLOW_API_KEY,
+    call: (env, o, signal) => sfPost(env, '/chat/completions', {
+      model: o.role === 'small' ? (env.SF_I18N_MODEL || env.SF_CHAT_MODEL) : env.SF_CHAT_MODEL,
+      messages: o.messages, stream: o.stream, max_tokens: o.max_tokens, temperature: o.temperature,
+      enable_thinking: false,
+    }, 0, signal),
+  },
+  deepseek: {
+    // deepseek-chat 这名字 2026-07 已退役；现名 deepseek-flash，默认开思考，故要明说 disabled
+    ready: (env) => !!env.DEEPSEEK_API_KEY,
+    call: (env, o, signal) => chatPost('https://api.deepseek.com/chat/completions', env.DEEPSEEK_API_KEY, {
+      model: env.DS_CHAT_MODEL || 'deepseek-flash',
+      messages: o.messages, stream: o.stream, max_tokens: o.max_tokens, temperature: o.temperature,
+      thinking: { type: 'disabled' },
+    }, signal),
+  },
+  openrouter: {
+    // 没单配 OR_CHAT_MODEL 就用翻译那个模型：它在线上用着，名字一定是对的
+    ready: (env) => !!env.OPENROUTER_KEY && !!(env.OR_CHAT_MODEL || env.OR_TRANSLATE_MODEL),
+    call: (env, o, signal) => chatPost('https://openrouter.ai/api/v1/chat/completions', env.OPENROUTER_KEY, {
+      model: env.OR_CHAT_MODEL || env.OR_TRANSLATE_MODEL,
+      messages: o.messages, stream: o.stream, max_tokens: o.max_tokens, temperature: o.temperature,
+    }, signal),
+  },
+  workersai: {
+    // Workers AI 走绑定，不走 HTTP：拿不到 abort，靠 within 限时、靠 sseText 收到 abort 时取消读流。
+    // 文档没写怎么关思考：chat_template_kwargs.enable_thinking 是 Qwen 模板的开关，
+    // 不认也无妨 —— sseText 会滤掉开头的 <think> 段，第一个字的时限照样管着。
+    ready: (env) => !!(env.AI && env.CF_CHAT_MODEL),
+    call: async (env, o) => {
+      const out = await env.AI.run(env.CF_CHAT_MODEL, {
+        messages: o.messages, stream: o.stream, max_completion_tokens: o.max_tokens, temperature: o.temperature,
+        chat_template_kwargs: { enable_thinking: false },
+      });
+      if (o.stream) return new Response(out, { headers: { 'Content-Type': 'text/event-stream' } });
+      const text = out?.choices?.[0]?.message?.content ?? out?.response ?? '';
+      return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }),
+        { headers: { 'Content-Type': 'application/json' } });
+    },
+  },
+};
+
+/** 这一问可用的几家，按地区排好。 */
+function chatChain(env, region) {
+  return (CHAINS[region] || CHAINS.cn).filter((p) => CHAT[p].ready(env));
+}
+
+/** 一次不流式的小调用（追问改写、检索式改写）：几家合起来最多 budgetMs，一家失败就换下一家。
+ *  回模型的话（已剥掉开头可能有的 <think> 段），都不成回 null —— 调用的人退回启发式。 */
+async function chatOnce(env, region, name, o, budgetMs, trace) {
+  const deadline = Date.now() + budgetMs;
+  for (const p of chatChain(env, region)) {
+    const left = deadline - Date.now();
+    if (left < 300) break;
+    const t = Date.now();
+    const ctl = new AbortController();
+    try {
+      const r = await within(CHAT[p].call(env, { ...o, stream: false }, ctl.signal), left, `${name} over ${budgetMs}ms`);
+      if (!r.ok) { step(trace, `${name}[${p}]`, t, r.status); await warnUpstream(`${name}[${p}]`, r); continue; }
+      const j = await within(r.json(), deadline - Date.now(), `${name} over ${budgetMs}ms`);
+      step(trace, `${name}[${p}]`, t, r.status);
+      return String(j.choices?.[0]?.message?.content || '').replace(/^\s*<think>[\s\S]*?<\/think>\s*/, '');
+    } catch (e) {
+      ctl.abort();
+      step(trace, `${name}[${p}]`, t, failLabel(e));
+      await warnUpstream(`${name}[${p}]`, null, e);
+    }
+  }
+  return null;
+}
+
+/** 生成：按地区一家家试，等到**第一个字**才算成。不是最后一家时最多等 GEN_ATTEMPT_MS，
+ *  好给下一家留时间（12-13 那种一卡九十秒的，前一家卡住，后一家还来得及）。
+ *  成了回 { gen, ctl, firstText, provider }，都不成回 null（调用的人回 502）。 */
+async function startGeneration(env, region, messages, firstMs, trace) {
+  const deadline = Date.now() + firstMs;
+  const ps = chatChain(env, region);
+  for (let i = 0; i < ps.length; i++) {
+    const p = ps[i];
+    const left = deadline - Date.now();
+    if (i > 0 && left < GEN_MIN_ATTEMPT_MS) break;
+    const ms = i === ps.length - 1 ? left : Math.min(left, GEN_ATTEMPT_MS);
+    const t = Date.now();
+    const ctl = new AbortController();
+    const stat = { frames: 0, reasoning: 0 };
+    try {
+      const r = await within(CHAT[p].call(env, {
+        role: 'chat', messages, stream: true, max_tokens: 2200, temperature: 0.3,
+      }, ctl.signal), ms, `no response in ${ms}ms`);
+      if (!r.ok || !r.body) {
+        step(trace, `generate[${p}]`, t, r.status);
+        await warnUpstream(`generate[${p}]`, r);
+        ctl.abort();
+        continue;
+      }
+      const gen = sseText(r.body, stat, ctl.signal);
+      const first = await within(gen.next(), t + ms - Date.now(), `no text in ${ms}ms`);
+      if (first.done) throw new Error(`stream ended with no text (frames=${stat.frames}, reasoning=${stat.reasoning})`);
+      step(trace, `first-token[${p}]`, t, r.status);
+      return { gen, ctl, firstText: first.value, provider: p };
+    } catch (e) {
+      ctl.abort();
+      step(trace, `generate[${p}]`, t, failLabel(e));
+      await warnUpstream(`generate[${p}]`, null, e);
+    }
+  }
+  return null;
+}
+
+/** 上游出了岔就记一笔（wrangler tail 与 Workers Logs 都看得到）：哪一步、状态码、上游回的前 200 字。
+ *  硅基流动忙起来是一阵一阵的，不记下来事后就分不清是限流（429）、额度或 Key（401/402/403），
+ *  还是超时（TimeoutError）—— 三样的对策各不相同。只记上游说了什么，不记用户问了什么。
+ *  res 与 err 给一个即可；读 res 的正文会把它读完，只在不再用它时调。 */
+async function warnUpstream(step, res, err) {
+  try {
+    if (res) {
+      let body = '';
+      try { body = (await res.text()).replace(/\s+/g, ' ').trim().slice(0, 200); } catch { /* 正文读不出就不读 */ }
+      console.warn(`[ask] ${step} failed: HTTP ${res.status} ${body}`);
+    } else {
+      const name = (err && err.name) || 'Error';
+      console.warn(`[ask] ${step} failed: ${name} ${String((err && err.message) || err || '').slice(0, 200)}`);
+    }
+  } catch { /* 记日志本身不能把问答弄坏 */ }
+}
+
+/* 检索一律用简体。文库正文全是简体（2026-12-13 抽查 200 篇，繁体专用字一个没有），
+   D1 关键词索引按字切二元：繁体问「臨終」「帶業」「淨土」，在简体索引里一个也对不上，
+   向量那一路坏了时关键词那一路就是空的。繁→简几乎都是多对一，逐字转不会转错意思
+   （难的是简→繁那头：发→發/髮），所以用 zh-t.js 那张逐字表就够了，与网站的繁体显示同一张表。
+   只转检索用的那句与关键词；喂给模型的问题、答给人的话，仍是用户的原话与原字形。 */
+let T2S = null;
+function toSimplified(s) {
+  if (!T2S) {
+    T2S = new Map();
+    const from = [...T2S_FROM], to = [...T2S_TO];
+    from.forEach((c, i) => T2S.set(c, to[i]));
+  }
+  let out = '';
+  for (const ch of String(s || '')) out += T2S.get(ch) || ch;
+  return out;
 }
 
 /** 中文切重叠二元，英数整词保留，单字兜底。
@@ -807,67 +1035,59 @@ function naiveTerms(q) {
 
 /** 一次调用同时产出「贴近讲记语体的改写检索式」与「2~5 个关键名相」。
  *  失败退回原问 + 启发式关键词，绝不阻塞问答。 */
-async function buildRetrieval(env, q) {
+async function buildRetrieval(env, q, trace, region) {
   const result = { queries: [q], terms: naiveTerms(q) };
-  if (!USE_QUERY_REWRITE || !env.SILICONFLOW_API_KEY) return result;
+  if (!USE_QUERY_REWRITE || !chatChain(env, region).length) return result;
+  const raw = await chatOnce(env, region, 'rewrite', {
+    role: 'small',
+    messages: [
+      { role: 'system', content: '你是净土讲经文库的检索助手。读用户问题后只输出一行 JSON：{"q":"改写后的检索式","kw":["名相1","名相2"]}。其中 q 是把口语问题改写成更贴近讲经语体、突出关键名相的检索式（30字内）；kw 是 2~5 个最关键的名相/术语（如「信愿行」「十念记数」「带业往生」「都摄六根」）。不要解释，不要代码块，只输出该 JSON。' },
+      { role: 'user', content: q },
+    ],
+    temperature: 0, max_tokens: 120,
+  }, SMALL_MS, trace);
+  if (!raw) return result;   // 改写失败：原问 + 启发式关键词
   try {
-    const r = await sfPost(env, '/chat/completions', {
-      model: env.SF_I18N_MODEL || env.SF_CHAT_MODEL,
-      messages: [
-        { role: 'system', content: '你是净土讲经文库的检索助手。读用户问题后只输出一行 JSON：{"q":"改写后的检索式","kw":["名相1","名相2"]}。其中 q 是把口语问题改写成更贴近讲经语体、突出关键名相的检索式（30字内）；kw 是 2~5 个最关键的名相/术语（如「信愿行」「十念记数」「带业往生」「都摄六根」）。不要解释，不要代码块，只输出该 JSON。' },
-        { role: 'user', content: q },
-      ],
-      temperature: 0, max_tokens: 120, stream: false, enable_thinking: false,
-    }, 4500);
-    if (r.ok) {
-      const raw = ((await r.json()).choices?.[0]?.message?.content || '').trim();
-      const mt = raw.match(/\{[\s\S]*\}/);   // 容错：剥掉可能的代码块前后缀，取第一段 JSON
-      if (mt) {
-        const o = JSON.parse(mt[0]);
-        const rw = String(o.q || '').replace(/^["“”\s]+|["“”\s]+$/g, '').trim();
-        if (rw && rw !== q && rw.length <= 60) result.queries.push(rw);
-        if (Array.isArray(o.kw)) {
-          const kws = o.kw.map((s) => String(s || '').trim()).filter((s) => [...s].length >= 2);
-          if (kws.length) result.terms = [...new Set(kws)].slice(0, 6);
-        }
+    const mt = raw.trim().match(/\{[\s\S]*\}/);   // 容错：剥掉可能的代码块前后缀，取第一段 JSON
+    if (mt) {
+      const o = JSON.parse(mt[0]);
+      const rw = toSimplified(String(o.q || '').replace(/^["“”\s]+|["“”\s]+$/g, '').trim());
+      if (rw && rw !== q && rw.length <= 60) result.queries.push(rw);
+      if (Array.isArray(o.kw)) {
+        const kws = o.kw.map((s) => toSimplified(String(s || '').trim())).filter((s) => [...s].length >= 2);
+        if (kws.length) result.terms = [...new Set(kws)].slice(0, 6);
       }
     }
-  } catch { /* 改写失败：原问 + 启发式关键词 */ }
+  } catch (e) { await warnUpstream('rewrite-parse', null, e); /* 模型没照格式回：原问 + 启发式关键词 */ }
   return result;
 }
 
 /** 多轮追问改写：把末句里的「它」「那这个」补成可独立检索的完整问题。
  *  没有历史或失败时退回启发式（短问或明显承上时并入上一问）。 */
 const FOLLOWUP_RE = /它|他|她|这|那|上(面|述|文)|继续|再|还有|为什么|怎[么样]|出处|展开|具体|详细|例子|呢[？?]?$/;
-async function condenseQuestion(env, history, lastU) {
+async function condenseQuestion(env, history, lastU, trace, region) {
   const prevU = [...history].reverse().find((h) => h.role === 'user')?.content || '';
   const heuristic = (prevU && (lastU.length < 12 || FOLLOWUP_RE.test(lastU)))
     ? `${prevU}。${lastU}` : lastU;
-  if (!USE_CONDENSE || !env.SILICONFLOW_API_KEY || !prevU) return heuristic;
-  try {
-    const hist = history.slice(-5)
-      .map((m) => (m.role === 'user' ? '用户：' : '助手：') + String(m.content).slice(0, 200)).join('\n')
-      + `\n用户：${lastU}`;
-    const r = await sfPost(env, '/chat/completions', {
-      model: env.SF_I18N_MODEL || env.SF_CHAT_MODEL,
-      messages: [
-        { role: 'system', content: '你是检索助手。根据对话历史，把用户最后一句可能含指代或省略的追问，改写成一句可独立用于检索的完整问题（补全主语与话题、保留原意）；若末句本身已完整，原样输出。只输出这句问题，不解释、不加引号，40字以内。' },
-        { role: 'user', content: hist },
-      ],
-      temperature: 0, max_tokens: 80, stream: false, enable_thinking: false,
-    }, 4500);
-    if (r.ok) {
-      const rw = ((await r.json()).choices?.[0]?.message?.content || '')
-        .replace(/^["“”\s]+|["“”\s]+$/g, '').trim();
-      if (rw && rw.length >= 4 && rw.length <= 80) return rw;
-    }
-  } catch { /* 退回启发式 */ }
-  return heuristic;
+  if (!USE_CONDENSE || !chatChain(env, region).length || !prevU) return heuristic;
+  const hist = history.slice(-5)
+    .map((m) => (m.role === 'user' ? '用户：' : '助手：') + String(m.content).slice(0, 200)).join('\n')
+    + `\n用户：${lastU}`;
+  const raw = await chatOnce(env, region, 'condense', {
+    role: 'small',
+    messages: [
+      { role: 'system', content: '你是检索助手。根据对话历史，把用户最后一句可能含指代或省略的追问，改写成一句可独立用于检索的完整问题（补全主语与话题、保留原意）；若末句本身已完整，原样输出。只输出这句问题，不解释、不加引号，40字以内。' },
+      { role: 'user', content: hist },
+    ],
+    temperature: 0, max_tokens: 80,
+  }, SMALL_MS, trace);
+  const rw = String(raw || '').replace(/^["“”\s]+|["“”\s]+$/g, '').trim();
+  return (rw && rw.length >= 4 && rw.length <= 80) ? rw : heuristic;   // 失败或不像样：退回启发式
 }
 
 /** D1 关键词召回。关键词逐个切成 bigram 短语，OR 组合后 MATCH。
  *  返回与向量候选同构的 match（metadata.t 对齐向量库的字段名），供 RRF 融合。 */
-async function lexicalSearch(env, terms) {
+async function lexicalSearch(env, terms, trace) {
   if (!USE_HYBRID || !env.KB || !terms?.length) return [];
   const exprs = [];
   for (const t of terms) {
@@ -875,10 +1095,12 @@ async function lexicalSearch(env, terms) {
     if (bg.length) exprs.push('("' + bg.join(' ') + '")');   // bigram 里已无引号等特殊字符，可安全包成短语
   }
   if (!exprs.length) return [];
+  const t = Date.now();
   try {
     const rs = await env.KB.prepare(
       'SELECT cid,text,title,series,path,kind FROM chunks_fts WHERE chunks_fts MATCH ? ORDER BY rank LIMIT ?'
     ).bind(exprs.join(' OR '), LEX_TOPK).all();
+    step(trace, 'lexical', t, `n=${(rs?.results || []).length}`);
     return (rs?.results || []).map((row) => ({
       id: row.cid,
       metadata: {
@@ -886,7 +1108,41 @@ async function lexicalSearch(env, terms) {
         path: row.path || '', kind: row.kind || '',
       },
     }));
-  } catch { return []; }   // FTS 语法或连接异常：退回纯向量
+  } catch (e) {            // FTS 语法或连接异常：退回纯向量
+    step(trace, 'lexical', t, failLabel(e));
+    await warnUpstream('lexical', null, e);
+    return [];
+  }
+}
+
+/** 向量召回：嵌入 → 每条检索式各查一次向量库 → 并集排好序。
+ *  **这一路坏了返回 null，不返回 []**：[] 是「查了、确实没有」，null 是「没查成」。
+ *  两者混为一谈，下面的护栏就会把检索故障说成「文库里没有」。
+ *  单条检索式查不到不要紧（别的还在），全都查不到才算这一路坏了。 */
+async function vectorSearch(env, queries, trace) {
+  let vecs;
+  const t = Date.now();
+  try {
+    const r = await sfPost(env, '/embeddings', { model: 'BAAI/bge-m3', input: queries }, EMBED_MS);
+    if (!r.ok) { step(trace, 'embed', t, r.status); await warnUpstream('embed', r); return null; }
+    vecs = (await r.json()).data
+      .sort((a, b) => a.index - b.index).map((d) => d.embedding);
+    if (!vecs.length) throw new Error('embeddings 返回为空');
+    step(trace, 'embed', t, r.status);
+  } catch (e) {
+    step(trace, 'embed', t, failLabel(e));
+    await warnUpstream('embed', null, e);   // 超时是 TimeoutError；正文不是 JSON 也落在这里
+    return null;
+  }
+  let vecFailed = 0;
+  const tv = Date.now();
+  const pools = await Promise.all(vecs.map((v) =>
+    env.WENKU.query(v, { topK: VEC_TOPK, returnValues: false, returnMetadata: 'all' })
+      .then((r) => (r.matches || []).filter((m) => m.metadata?.t))
+      .catch(async (e) => { vecFailed++; await warnUpstream('vectorize', null, e); return []; })));
+  step(trace, 'vectorize', tv, `${vecs.length - vecFailed}/${vecs.length}`);
+  if (vecFailed === vecs.length) return null;
+  return mergeMatchPools(pools);
 }
 
 /** 多路向量召回并集，同 id 保留最高分，**并按分数排好序**。
@@ -936,15 +1192,19 @@ function dedupeMatches(matches) {
 }
 
 /** 交叉编码器重排：只改顺序，不丢段。失败保持原序。 */
-async function rerankMatches(env, query, matches) {
+async function rerankMatches(env, query, matches, trace) {
   if (!USE_RERANK || !env.SILICONFLOW_API_KEY || matches.length <= 1) return matches;
   const pool = matches.slice(0, RERANK_POOL);
+  const t = Date.now();
+  let res = 'error';
   try {
     const r = await sfPost(env, '/rerank', {
       model: 'BAAI/bge-reranker-v2-m3', query,
       documents: pool.map((m) => m.metadata?.t || ''),
       top_n: pool.length, return_documents: false,
-    }, 20000);
+    }, RERANK_MS);
+    res = r.status;
+    if (!r.ok) await warnUpstream('rerank', r);
     const ranked = r.ok ? (await r.json()).results : null;
     if (Array.isArray(ranked) && ranked.length) {
       const ordered = [], used = new Set();
@@ -960,9 +1220,13 @@ async function rerankMatches(env, query, matches) {
         }
       }
       pool.forEach((m, i) => { if (!used.has(i)) ordered.push(m); });   // 补回未覆盖的，保证不丢段
-      if (ordered.length) return ordered;
+      if (ordered.length) { step(trace, 'rerank', t, res); return ordered; }
     }
-  } catch { /* 重排失败：保持融合序 */ }
+  } catch (e) {
+    res = failLabel(e);
+    await warnUpstream('rerank', null, e);   // 重排失败：保持融合序
+  }
+  step(trace, 'rerank', t, res);
   return pool;
 }
 
@@ -1022,10 +1286,61 @@ function validateCitations(reply, ctxTexts) {
   };
 }
 
+/** 把生成服务的 SSE 拆成一段段正文。stat 记下帧数与「思考」帧数：200 却一个字没有时，
+ *  看得出是上游什么都没发，还是只发了思考（关思考的开关没起作用）。
+ *  认两种帧：OpenAI 形 choices[0].delta.content，与 Workers AI 老式的 response。
+ *  开头若是 <think>…</think>（模型不认关思考的开关时），整段算思考，不当正文发出去。
+ *  signal 一 abort 就取消读流：Workers AI 走绑定，没法从请求那头断。 */
+async function* sseText(body, stat, signal) {
+  const reader = body.getReader();
+  if (signal) signal.addEventListener('abort', () => { reader.cancel().catch(() => {}); }, { once: true });
+  const decoder = new TextDecoder();
+  let buf = '';
+  let lead = '', inThink = false, started = false;   // 开头几个字先攒着，看是不是 <think> 段
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      if (!started && lead && !inThink) yield lead;
+      return;
+    }
+    buf += decoder.decode(value, { stream: true });
+    const lines = buf.split('\n');
+    buf = lines.pop();
+    for (const line of lines) {
+      if (!line.startsWith('data:')) continue;
+      const payload = line.slice(5).trim();
+      if (payload === '[DONE]') continue;
+      stat.frames++;
+      let d = null;
+      try { d = JSON.parse(payload); } catch { /* 跳过不完整帧 */ }
+      const delta = d?.choices?.[0]?.delta;
+      if (delta?.reasoning_content || delta?.reasoning) stat.reasoning++;
+      const text = delta?.content ?? (typeof d?.response === 'string' ? d.response : '');
+      if (!text) continue;
+      if (started) { yield text; continue; }
+      lead += text;
+      const head = lead.trimStart();
+      if (!inThink && head.length < 7 && '<think>'.startsWith(head)) continue;   // 还看不出
+      if (!inThink && head.startsWith('<think>')) inThink = true;
+      if (inThink) {
+        const end = lead.indexOf('</think>');
+        if (end < 0) { stat.reasoning++; continue; }
+        lead = lead.slice(end + 8).replace(/^\s+/, '');
+        inThink = false;
+        if (!lead) continue;
+      }
+      started = true;
+      yield lead;
+      lead = '';
+    }
+  }
+}
+
 /** 答案缓存键。照 serveTts 那套 caches.default + 合成 key，不另开 KV。 */
-async function askCacheKey(q) {
+async function askCacheKey(q, kind = 'ask') {
+  // kind 把两道门的缓存分开：同一问，/api/ask 存的是答案，/api/ask/passages 存的是段落
   const digest = await crypto.subtle.digest(
-    'SHA-256', new TextEncoder().encode(`ask-${RETRIEVAL_VERSION}:${q}`));
+    'SHA-256', new TextEncoder().encode(`${kind}-${RETRIEVAL_VERSION}:${q}`));
   const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
   return new Request(`https://ask-cache.bojingtai.internal/${hex}`);
 }
@@ -1041,32 +1356,121 @@ function localLimitOk(ip) {
   return n <= 8;
 }
 
-async function serveAsk(request, env, url, ctx) {
-  if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
+/** 问道两道门共用的限流：本实例按 IP 每分钟计数，再加平台限流 ASK_RL。超了回 429 的 Response，没超回 null。 */
+async function askRateLimited(request, env, asJson) {
   // 跨站浏览器请求由 CORS 预检自然拦截（本接口不发 CORS 头）；滥用防护靠限流
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  if (!localLimitOk(ip)) return new Response('提问太频繁，请稍候再试', { status: 429 });
+  const refuse = () => (asJson
+    ? json({ status: 'limited', error: '提问太频繁，请稍候再试' }, 429)
+    : new Response('提问太频繁，请稍候再试', { status: 429 }));
+  if (!localLimitOk(ip)) return refuse();
   try {
     if (env.ASK_RL) {
       const { success } = await env.ASK_RL.limit({ key: ip });
-      if (!success) return new Response('提问太频繁，请稍候再试', { status: 429 });
+      if (!success) return refuse();
     }
   } catch { /* 忽略限流器故障，不阻断服务 */ }
+  return null;
+}
 
+/** 读问题与对话史：q 2–300 字，history 只留末六条的 user/assistant。读不出回 { bad: '…' }。 */
+async function readAskBody(request) {
   let q, history;
   try {
     const body = await request.json();
     q = String(body.q || '').trim().slice(0, 300);
     history = Array.isArray(body.history) ? body.history.slice(-6) : [];
-  } catch { return new Response('Bad Request', { status: 400 }); }
-  if (q.length < 2) return new Response('问题太短', { status: 400 });
-
+  } catch { return { bad: 'Bad Request' }; }
+  if (q.length < 2) return { bad: '问题太短' };
   const hist = history.filter((h) => h && (h.role === 'user' || h.role === 'assistant'))
     .map((h) => ({ role: h.role, content: String(h.content).slice(0, 800) }));
+  return { q, hist };
+}
+
+/** 一段出处的卡片字段：两道门一样（sources 事件与 passages 共用），x 是 160 字的小块摘录。 */
+function sourceOf(m, i) {
+  return {
+    n: i + 1, title: m.metadata.title, series: m.metadata.series,
+    path: m.metadata.path, kind: m.metadata.kind,
+    x: String(m.metadata.t || '').replace(/\s+/g, ' ').trim().slice(0, 160),   // 段落摘录（前端出处预览用）
+  };
+}
+
+/** 问道的检索：改写检索式 → 向量 ∥ 关键词 → 融合 → 去重 → 重排 → 相关度下限 → 取回父段落。
+ *  /api/ask 与 /api/ask/passages 共用这一段，免得两道门以后走样。不调用生成模型。
+ *  返回 { matches, ctxTexts, topScore, lexicalOnly, retrievalErrored }：
+ *    retrievalErrored —— 检索坏了，只能说「暂时不可用」；
+ *    否则 matches 为空就是「文库里确实没有」，不空时 ctxTexts[i] 是第 i 段的父段落（喂给模型的那一段）。 */
+async function retrievePassages(env, origin, retrievalQ, trace, region) {
+  retrievalQ = toSimplified(retrievalQ);   // 文库是简体：检索式、关键词、重排都用简体（见 toSimplified）
+  /* ── 两路召回 → 融合 → 去重 → 重排 ──
+     向量那一路靠硅基流动的嵌入，上游一忙就整路失败；关键词那一路只靠本站 D1，那一刻往往好好的。
+     所以向量路坏了、关键词路有结果时，照样用关键词的结果重排作答（lexicalOnly）；
+     两路都没结果才算检索坏了。
+
+     **向量路坏了时，关键词路「没结果」不等于文库里没有** —— 向量路本可能找到。
+     这时只能说「暂时不可用」，绝不能落到「文库中未找到」：那等于替法师否认他讲过某事，
+     是这一整套里最不能出的错。 */
+  let matches = [];
+  let retrievalErrored = false;
+  let lexicalOnly = false;   // 这一问只用上了关键词召回：护栏、提示词、缓存都要另眼看待
+  try {
+    const { queries, terms } = await buildRetrieval(env, retrievalQ, trace, region);
+    const [vecMerged, lex] = await Promise.all([
+      vectorSearch(env, queries, trace),
+      lexicalSearch(env, terms, trace),              // 关键词那一路与向量化并行，不叠加延迟
+    ]);
+    if (vecMerged) {
+      matches = (USE_HYBRID && lex.length) ? fuseRRF([vecMerged, lex]) : vecMerged;
+    } else if (lex.length) {
+      lexicalOnly = true;
+      matches = fuseRRF([lex]);                      // 单路也走一遍 RRF：名次换成分数，后面去重按分排序
+      console.warn(`[ask] vector path down, answering from ${lex.length} lexical hits`);
+    } else {
+      retrievalErrored = true;
+      console.warn('[ask] retrieval down: vector path failed and lexical path has nothing');
+    }
+  } catch (e) {
+    retrievalErrored = true;   // 上面各步都自己兜了错，落到这里是意料之外的异常
+    await warnUpstream('retrieval', null, e);
+  }
+  if (retrievalErrored) return { matches: [], ctxTexts: [], topScore: null, lexicalOnly, retrievalErrored };
+  matches = dedupeMatches(matches);
+  matches = (await rerankMatches(env, retrievalQ, matches, trace)).slice(0, TOP_K);
+  const topScore = matches.length && typeof matches[0].rerankScore === 'number'
+    ? matches[0].rerankScore : null;
+  // 相关度下限：低于此数视同「文库里没有」，交给护栏拒答。
+  // RERANK_MIN=0 时不筛（调阈值前先量分布，别拍脑袋定数）。
+  if (RERANK_MIN > 0 && topScore !== null && topScore < RERANK_MIN) matches = [];
+  // 只有关键词结果、又全被相关度下限筛掉（或去重后一条不剩）：没查全，不能说「没有」。
+  if (lexicalOnly && !matches.length) retrievalErrored = true;
+
+  /* ── 取回父段落 ──
+     命中的是 700 字小块，切块难免把一句话拦腰截断；喂给模型的是它在原文里所在的那一大段。
+     引用卡片仍用精确小块（sources.x），便于逐字核对。 */
+  const tp = Date.now();
+  const ctxTexts = matches.length ? await expandParents(env, origin, matches) : [];
+  if (matches.length) step(trace, 'parents', tp, matches.length);
+  return { matches, ctxTexts, topScore, lexicalOnly, retrievalErrored };
+}
+
+async function serveAsk(request, env, url, ctx) {
+  if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
+  const limited = await askRateLimited(request, env, false);
+  if (limited) return limited;
+  const read = await readAskBody(request);
+  if (read.bad) return new Response(read.bad, { status: 400 });
+  const { q, hist } = read;
+
+  // 每一步的耗时与结果，答完记成一行（logAsk）：卡在哪一步、上游回了什么，wrangler tail 一眼看得到
+  const t0 = Date.now();
+  const trace = [];
+  const region = regionOf(request);   // 对话类上游按地区挑（见 CHAINS）
+  trace.push(region);
 
   /* ── 1) 追问改写：先把「那它和…有什么区别」补成一句能独立检索的问题 ──
      检索用改写后的，喂给模型的仍是用户原话 —— 人问的是什么，答的就该是什么。 */
-  const retrievalQ = hist.length ? await condenseQuestion(env, hist, q) : q;
+  const retrievalQ = hist.length ? await condenseQuestion(env, hist, q, trace, region) : q;
 
   /* ── 2) 缓存：只缓存首轮 ──
      追问的答案依赖上下文，同一句话在不同对话里该答得不一样，缓存了就串味。
@@ -1078,50 +1482,11 @@ async function serveAsk(request, env, url, ctx) {
     if (hit) return hit;
   }
 
-  /* ── 3) 两路召回 → 融合 → 去重 → 重排 ── */
-  let matches = [];
-  let retrievalErrored = false;
-  try {
-    const { queries, terms } = await buildRetrieval(env, retrievalQ);
-    const [embRes, lex] = await Promise.all([
-      sfPost(env, '/embeddings', { model: 'BAAI/bge-m3', input: queries }, 15000),
-      lexicalSearch(env, terms),                     // 关键词那一路与向量化并行，不叠加延迟
-    ]);
-    if (!embRes.ok) throw new Error('embed ' + embRes.status);
-    const vecs = (await embRes.json()).data
-      .sort((a, b) => a.index - b.index).map((d) => d.embedding);
-    // 单路查询失败不要紧（另一路还在），但**全都失败就是检索坏了**，必须往上抛。
-    // 若在此把错吞成空结果，下面的护栏会把它当成「文库里没有」——
-    // 那等于替法师否认他讲过某事，是这一整套里最不能出的错。
-    let vecFailed = 0;
-    const pools = await Promise.all(vecs.map((v) =>
-      env.WENKU.query(v, { topK: VEC_TOPK, returnValues: false, returnMetadata: 'all' })
-        .then((r) => (r.matches || []).filter((m) => m.metadata?.t))
-        .catch(() => { vecFailed++; return []; })));
-    if (vecFailed === vecs.length) throw new Error('vectorize 全部失败');
-    const vecMerged = mergeMatchPools(pools);
-    matches = (USE_HYBRID && lex.length) ? fuseRRF([vecMerged, lex]) : vecMerged;
-  } catch {
-    retrievalErrored = true;   // 多半是嵌入服务不可用或额度受限
-  }
-  matches = dedupeMatches(matches);
-  matches = (await rerankMatches(env, retrievalQ, matches)).slice(0, TOP_K);
-  const topScore = matches.length && typeof matches[0].rerankScore === 'number'
-    ? matches[0].rerankScore : null;
-  // 相关度下限：低于此数视同「文库里没有」，交给护栏拒答。
-  // RERANK_MIN=0 时不筛（调阈值前先量分布，别拍脑袋定数）。
-  if (RERANK_MIN > 0 && topScore !== null && topScore < RERANK_MIN) matches = [];
+  /* ── 3) 检索、4) 取回父段落：见 retrievePassages，与 /api/ask/passages 同一段 ── */
+  const { matches, ctxTexts, topScore, lexicalOnly, retrievalErrored } =
+    await retrievePassages(env, url.origin, retrievalQ, trace, region);
 
-  /* ── 4) 取回父段落 ──
-     命中的是 700 字小块，切块难免把一句话拦腰截断；喂给模型的是它在原文里所在的那一大段。
-     引用卡片仍用精确小块（sources.x），便于逐字核对。 */
-  const ctxTexts = matches.length ? await expandParents(env, url.origin, matches) : [];
-
-  const sources = matches.map((m, i) => ({
-    n: i + 1, title: m.metadata.title, series: m.metadata.series,
-    path: m.metadata.path, kind: m.metadata.kind,
-    x: String(m.metadata.t || '').replace(/\s+/g, ' ').trim().slice(0, 160),   // 段落摘录（前端出处预览用）
-  }));
+  const sources = matches.map(sourceOf);
   const context = matches.map((m, i) =>
     `【${i + 1}】《${m.metadata.series}》${m.metadata.title}\n${ctxTexts[i]}`).join('\n\n');
 
@@ -1140,7 +1505,11 @@ async function serveAsk(request, env, url, ctx) {
       '一、严格接地：只依据【资料】作答，忠于原文义理，绝不掺入资料之外的常识或自己的发挥；\n' +
       `二、逐点引用：每一处论断之后用方括号标出所依据的编号，如 [1] 或 [2][5]，做到句句可点开核对；优先直接引用原文并加引号，引文须与所标编号的资料严格一致、能逐字对上，不可张冠李戴。【资料】共 ${matches.length} 条，编号 1–${matches.length}，不得引用此范围外的编号；\n` +
       '三、综合而非罗列：把多段资料融会成连贯回答，不要逐段复述；资料之间说法有出入时如实并列，不强行调和；\n' +
-      '四、资料不足以回答时，如实说明「文库中未找到直接开示」，可建议阅读相关篇目，不得强答；\n' +
+      // 只用上关键词召回时，资料可能不全：「文库中未找到」是没查全也敢说的话，换成只说这次查到的。
+      // 正常两路的提示词一字未改，已缓存的回答仍与新代码所答相同，故 RETRIEVAL_VERSION 不必加一。
+      (lexicalOnly
+        ? '四、这次只用上了关键词检索（语义检索暂时不可用），资料可能不全：资料不足以回答时，只说「这次检索到的资料里没有直接开示，可稍后再问一次」，不可说文库中没有，不得强答；\n'
+        : '四、资料不足以回答时，如实说明「文库中未找到直接开示」，可建议阅读相关篇目，不得强答；\n') +
       '五、你是检索助手，不是法师：不以说法者口吻自居，涉及重大修行抉择时提醒读者阅读原文、亲近善知识；\n' +
       `六、用平实庄重的白话回答，不堆砌辞藻，不写「根据资料」「综上所述」之类套话，控制在约 ${ANSWER_CHARS} 字以内；\n` +
       // 前端按语录式呈现，小标题渲染成节名、「1. 」渲染成要点 —— 上了年纪的读者靠这些扫读。
@@ -1150,67 +1519,83 @@ async function serveAsk(request, env, url, ctx) {
     { role: 'user', content: `【资料】\n${context}\n\n【问题】${q}` },
   ];
 
-  // 护栏命中：直接回定句，不调用生成模型 —— 既省算力，也从机制上杜绝无据发挥
-  let llmRes = null;
+  /* 护栏命中：直接回定句，不调用生成模型 —— 既省算力，也从机制上杜绝无据发挥。
+     否则先等到**第一个字**再回话：上游排队不回、或回了 200 却一个字不出，都还来得及回 502
+     「生成服务暂不可用」—— lotus 见 5xx 会隔几秒再问，问法页会给「重试」。
+     要是先把 200 发出去再干等，人就对着「正在作答」等一两分钟，最后什么也没有。 */
+  let gen = null, genCtl = null, firstText = '';
+  const tg = Date.now();
   if (!earlyReply) {
-    llmRes = await sfPost(env, '/chat/completions', {
-      model: env.SF_CHAT_MODEL, messages, stream: true,
-      max_tokens: 2200, temperature: 0.3,
-      enable_thinking: false, // 混合推理模型关闭思考，直接作答
-    });
-    if (!llmRes.ok || !llmRes.body) return new Response('生成服务暂不可用', { status: 502 });
+    // 前面各步耗得久，这里就少等些：从进门到第一个字不过 FIRST_BYTE_MS（至少给生成留 8 秒）
+    const firstMs = Math.max(8000, Math.min(GEN_FIRST_TOKEN_MS, FIRST_BYTE_MS - (tg - t0)));
+    const started = await startGeneration(env, region, messages, firstMs, trace);
+    if (!started) {
+      logAsk(trace, t0, 'generate-failed', true);
+      return new Response('生成服务暂不可用', { status: 502 });
+    }
+    ({ gen, ctl: genCtl, firstText } = started);
   }
 
   /* ── 6) 流式输出（SSE）：先发出处，再逐段发正文，末了发自检结果 ── */
   const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
   let full = '';
+  let cut = false;    // 字出到一半上游停住了：已发的留着，但这种半截回答不缓存
+  let gone = false;   // 读的人走了：不再往下写，也叫上游别再生成
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (event, data) =>
-        controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+      const send = (event, data) => {
+        if (gone) return;
+        try { controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)); }
+        catch { gone = true; }
+      };
       send('sources', sources);
       if (earlyReply) {
         full = earlyReply;
         send('delta', { text: earlyReply });
       } else {
-        const reader = llmRes.body.getReader();
-        let buf = '';
+        full = firstText;
+        send('delta', { text: firstText });
         try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            buf += decoder.decode(value, { stream: true });
-            const lines = buf.split('\n');
-            buf = lines.pop();
-            for (const line of lines) {
-              if (!line.startsWith('data:')) continue;
-              const payload = line.slice(5).trim();
-              if (payload === '[DONE]') continue;
-              try {
-                const text = JSON.parse(payload).choices?.[0]?.delta?.content;
-                if (text) { full += text; send('delta', { text }); }
-              } catch { /* 跳过不完整帧 */ }
-            }
+          while (!gone) {
+            const next = await within(gen.next(), GEN_STALL_MS, `no text for ${GEN_STALL_MS}ms`);
+            if (next.done) break;
+            full += next.value;
+            send('delta', { text: next.value });
           }
-        } catch { /* 上游中断 */ }
+        } catch (e) {          // 上游中断，或停住太久
+          cut = true;
+          await warnUpstream('generate-stream', null, e);
+        }
+        if (cut || gone) genCtl.abort();
+        step(trace, 'stream', tg, cut ? 'cut' : gone ? 'client-gone' : `${full.length}chars`);
       }
       // 引用自检只作信号：已经发出去的字一个都不改，前端据此显示核验徽标。
       // topScore 一并带出：调相关度下限时要看它，评测脚本也据此统计。
-      send('done', { verify: full ? validateCitations(full, ctxTexts) : null, topScore });
-      controller.close();
+      // lexicalOnly 只在这一问只用上关键词召回时带出，评测与排查看得出是哪一种答的。
+      send('done', {
+        verify: full ? validateCitations(full, ctxTexts) : null, topScore,
+        ...(lexicalOnly ? { lexicalOnly: true } : {}),
+      });
+      if (!gone) { try { controller.close(); } catch { /* 读的人已走 */ } }
+      const outcome = retrievalErrored ? 'unavailable'
+        : earlyReply ? 'not-found'
+        : cut ? 'answered-cut'
+        : lexicalOnly ? 'answered-lexical-only' : 'answered';
+      logAsk(trace, t0, outcome, retrievalErrored || cut || lexicalOnly);
     },
+    cancel() { gone = true; },
   });
 
   const headers = { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' };
   const resp = new Response(stream, { headers });
-  // 只缓存「答出了东西」的首轮：护栏定句与空回答缓存下来，等于把一次故障钉住七天
-  if (ckey && ctx && !earlyReply) {
+  // 只缓存「答出了东西」的首轮：护栏定句与空回答缓存下来，等于把一次故障钉住七天。
+  // 只用上关键词召回的回答也不缓存：它是上游故障时的将就，上游好了同一问该答得更全。
+  if (ckey && ctx && !earlyReply && !lexicalOnly) {
     const [toClient, toCache] = resp.body.tee();
     ctx.waitUntil((async () => {
       // 等流走完再落盘，此时 full 才是完整回答
       await new Response(toCache).text();
-      if (!full) return;
+      if (!full || cut) return;   // 半截回答不缓存
       const body = [`event: sources\ndata: ${JSON.stringify(sources)}\n\n`,
         `event: delta\ndata: ${JSON.stringify({ text: full })}\n\n`,
         `event: done\ndata: ${JSON.stringify({ verify: validateCitations(full, ctxTexts), cached: true })}\n\n`].join('');
@@ -1221,6 +1606,80 @@ async function serveAsk(request, env, url, ctx) {
     return new Response(toClient, { headers });
   }
   return resp;
+}
+
+/* 只检索、不生成。POST /api/ask/passages {q, history?}
+   给 lotus 的莲宝用：它读大安法师的原文，自己作答，不必等这边写一篇再被它改写一遍
+   （实测一问 17–24 秒，其中 10–18 秒花在这边写答案上）。问法页仍走 /api/ask，不受影响。
+   检索与 /api/ask 同一段（retrievePassages），两道门的护栏一样：
+
+     200 {status:'ok',   lexicalOnly, topScore, passages:[{n,title,series,path,kind,x,text}]}
+     200 {status:'none', lexicalOnly, topScore, passages:[]}  检索正常、文库里确实没有（低于 RERANK_MIN）
+     503 {status:'unavailable'}                               检索坏了，或整问过了 PASSAGES_MS
+     429 {status:'limited', error}                            与 /api/ask 同一套限流
+     400 {status:'bad', error}
+
+   x 是 sources 事件里那 160 字的小块摘录；text 是父段落（喂给模型的那一段，至多 PARENT_CHARS 前后）。
+   topScore 是重排的最高分，重排失败时为 null（那时段落没经过相关度把关）。
+   **检索坏了绝不回 none**：none 是「文库中未找到」，说错了等于替法师否认他讲过某事。 */
+async function servePassages(request, env, url, ctx) {
+  if (request.method !== 'POST') return json({ status: 'bad', error: 'Method Not Allowed' }, 405);
+  const limited = await askRateLimited(request, env, true);
+  if (limited) return limited;
+  const read = await readAskBody(request);
+  if (read.bad) return json({ status: 'bad', error: read.bad }, 400);
+  const { q, hist } = read;
+  const t0 = Date.now();
+  const trace = [];
+  const region = regionOf(request);
+  const unavailable = (why) => {
+    logAsk(trace, t0, 'passages-unavailable', true);
+    if (why) console.warn(`[ask] passages: ${why}`);
+    return json({ status: 'unavailable' }, 503);
+  };
+
+  // 只缓存首轮：追问的检索式依赖上下文。键与答案缓存分开（kind）。
+  // 段落与字形无关（都是简体原文），故按简体问题作键：同一问繁简两种写法共用一份
+  const ckey = hist.length ? null : await askCacheKey(toSimplified(q), 'passages');
+  if (ckey) {
+    const hit = await caches.default.match(ckey);
+    if (hit) {
+      let st = 'ok';
+      try { st = (await hit.clone().json()).status; } catch { /* 读不出就按 ok 记 */ }
+      trace.push('cache hit');
+      logAsk(trace, t0, `passages-${st}`, false);
+      return hit;
+    }
+  }
+
+  // 整问（追问改写 + 检索 + 父段落）不过 PASSAGES_MS。到点就回 503，背后那几步自己跑完了事
+  trace.push(region);
+  let r;
+  try {
+    r = await within((async () => {
+      const retrievalQ = hist.length ? await condenseQuestion(env, hist, q, trace, region) : q;
+      return retrievePassages(env, url.origin, retrievalQ, trace, region);
+    })(), PASSAGES_MS - (Date.now() - t0), `no passages in ${PASSAGES_MS}ms`);
+  } catch (e) {
+    return unavailable(`${failLabel(e)} ${String(e && e.message || e).slice(0, 200)}`);
+  }
+  if (r.retrievalErrored) return unavailable('');
+
+  const status = r.matches.length ? 'ok' : 'none';
+  const out = {
+    status, lexicalOnly: r.lexicalOnly, topScore: r.topScore,
+    passages: r.matches.map((m, i) => ({ ...sourceOf(m, i), text: r.ctxTexts[i] || '' })),
+  };
+  logAsk(trace, t0, `passages-${status}`, r.lexicalOnly);
+  const body = JSON.stringify(out);
+  const headers = { 'Content-Type': 'application/json; charset=utf-8' };
+  // 只用上关键词的、重排没成的（段落没经过相关度把关）都不缓存：上游好了同一问该查得更准
+  if (ckey && ctx && !r.lexicalOnly && r.topScore !== null) {
+    ctx.waitUntil(caches.default.put(ckey, new Response(body, {
+      headers: { ...headers, 'Cache-Control': `public, max-age=${PASSAGES_CACHE_TTL}` },
+    })));
+  }
+  return new Response(body, { headers: { ...headers, 'Cache-Control': 'no-store' } });
 }
 
 /* 问道回答的赞踩。POST /api/askfb {dev,vote,q,a,verify} → {ok}
@@ -1313,7 +1772,7 @@ async function serveAudio(request, env, url) {
   if (!object) return new Response('Not Found', { status: 404 });
 
   const headers = new Headers();
-  headers.set('Content-Type', 'audio/mpeg');
+  headers.set('Content-Type', /\.m4a$/i.test(key) ? 'audio/mp4' : 'audio/mpeg');
   headers.set('Accept-Ranges', 'bytes');
   headers.set('ETag', object.httpEtag);
   // 音频文件不会变更，允许浏览器与 CDN 长缓存

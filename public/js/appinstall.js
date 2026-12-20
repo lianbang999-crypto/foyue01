@@ -28,7 +28,8 @@
   // __fyNative 由原生在载入页面前注入，此处必定已可见
   var inApp = typeof window.__fyNative === 'object' && window.__fyNative !== null;
 
-  var HIDE_KEY = 'fy.apk.hide';
+  var LOTUS = 'https://lotus.foyue.org';
+  var HIDE_KEY = 'fy.lotus.hide';   // 换了荐的应用，旧的「关掉」不再算数
   var HIDE_DAYS = 14;
   var rel = null;          // { version, url, size } —— 线上最新版
   var upTimer = null;
@@ -87,18 +88,18 @@
         html = '<div class="wode-row">' + row(
           '<span class="wr-t">安卓应用<small>版本 ' + esc(cur) + ' · 已是最新</small></span>') + '</div>';
       }
-    } else if (rel && isIOS) {
+    } else if (isIOS) {
       // iPhone 装不了 apk。这里摆个下载链接，点了只会得到一个打不开的文件 ——
       // 与其如此，不如什么都不说，由下面那条「添加到主屏幕」接手。
       html = '';
-    } else if (rel && !inAppBrowser) {
-      html = '<a class="wode-row wode-ext" href="' + esc(rel.url) + '" download>' + row(
-        '<span class="wr-t">下载安卓版<small>随包带走全部讲记 · 断网可读 · 锁屏可听'
-        + (rel.size ? ' · ' + mb(rel.size) : '') + '</small></span>'
-        + '<span class="wr-go wr-out" aria-hidden="true">↓</span>') + '</a>';
-    } else if (rel && inAppBrowser) {
+    } else if (!inAppBrowser) {
+      // 旧的佛乐安卓应用不再更新；安卓上改荐莲宝（lotus.foyue.org，那里有下载与说明）
+      html = '<a class="wode-row wode-ext" href="' + LOTUS + '">' + row(
+        '<span class="wr-t">下载莲宝<small>佛乐的新安卓应用 · 念佛、读文钞、听经、记手账</small></span>'
+        + '<span class="wr-go wr-out" aria-hidden="true">›</span>') + '</a>';
+    } else {
       html = '<div class="wode-row">' + row(
-        '<span class="wr-t">下载安卓版<small>请点右上角「⋯」→ 在浏览器中打开，再下载</small></span>') + '</div>';
+        '<span class="wr-t">下载莲宝<small>请点右上角「⋯」→ 在浏览器中打开 lotus.foyue.org</small></span>') + '</div>';
     }
 
     // iOS 没有安装包，只能引导添加到主屏；非 Safari 连这条路也没有，就不提了
@@ -208,19 +209,17 @@
   }
 
   function showBanner() {
-    if (!rel) return;                       // 没有安装包就别提，免得给个死链
     if (inAppBrowser) {
-      banner('<b>装上离线版，断网也能听也能读</b><br>'
-        + '<span style="opacity:.75">请点右上角「⋯」→ 在浏览器中打开，再下载</span>');
+      banner('<b>莲宝：佛乐的新安卓应用</b><br>'
+        + '<span style="opacity:.75">请点右上角「⋯」→ 在浏览器中打开 lotus.foyue.org</span>');
       return;
     }
-    var bar = banner('<b>装上离线版，断网也能听也能读</b><br>'
-      + '<span style="opacity:.75">全部讲记随包带走' + (rel.size ? ' · ' + mb(rel.size) : '') + ' · 可锁屏后台恭听</span>');
+    var bar = banner('<b>莲宝：佛乐的新安卓应用</b><br>'
+      + '<span style="opacity:.75">念佛、读文钞、听经、记手账 · 免费</span>');
     if (!bar) return;
     var a = document.createElement('a');
-    a.href = rel.url;
-    a.setAttribute('download', '');
-    a.textContent = '下载';
+    a.href = LOTUS;
+    a.textContent = '看看';
     a.style.cssText = 'flex:0 0 auto;margin-left:.5rem;border:0;border-radius:8px;'
       + 'background:var(--accent,#b03a26);color:var(--bg,#f6f1e6);text-decoration:none;'
       + 'font-family:inherit;font-size:14px;font-weight:600;padding:.42rem .9rem;cursor:pointer';
@@ -229,6 +228,10 @@
   }
 
   /* ══════════ 起手 ══════════ */
+
+  // 首页的莲宝卡：只在安卓与电脑上露出（苹果手机装不了），应用内不劝
+  var card = document.getElementById('homeLotus');
+  if (card && !isIOS && !inApp) card.hidden = false;
 
   load().then(function () {
     renderWodeApp();

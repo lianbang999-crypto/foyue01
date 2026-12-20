@@ -78,6 +78,7 @@
 <link rel="stylesheet" href="/css/all.css">
 <script src="/js/qrcode.js" defer></script><!-- 二维码生成（MIT，分享海报用） -->
 <script src="/js/appinstall.js" defer></script><!-- 安卓离线应用：下载引导与版本提示 -->
+<script src="/js/analytics.js?v=20261009-stats1" defer></script>
 </head>
 <body data-theme="day" data-view="home" data-tab="home" data-seg="ting" data-mode="live">
 
@@ -137,6 +138,16 @@
       <span class="hl-line" aria-hidden="true"><i id="hlFill"></i></span>
     </div>
 
+    <!-- 莲宝：佛乐的新安卓应用（lotus.foyue.org）。旧安卓应用不再更新；苹果手机上没有，由 appinstall.js 收起 -->
+    <a class="home-card lotus-promo" id="homeLotus" href="https://lotus.foyue.org" hidden>
+      <img class="lp-art" src="/img/lotus-promo.png" alt="" width="64" height="64" loading="lazy">
+      <span class="lp-body">
+        <span class="hc-label">莲宝 · 新的安卓应用</span>
+        <strong>念佛、读经、听经、记事</strong>
+        <em>免费 · 资料留在手机上</em>
+      </span>
+      <span class="hc-go">下载 ›</span></a>
+
     <!-- 目录未到时的骨架，buildHome 一到即覆盖，避免首屏跳动 -->
     <div id="homeCards">
       <div class="home-skel" aria-hidden="true">
@@ -144,6 +155,7 @@
         <span class="sk-door"></span><span class="sk-door"></span>
       </div>
     </div>
+
   </section>
 
   <!-- 听经：听经台 / 有声书 / 佛号 -->

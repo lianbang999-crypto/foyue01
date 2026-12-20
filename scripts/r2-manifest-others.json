@@ -4214,5 +4214,21 @@
   "duration": 178.6,
   "bitrate": 128,
   "method": "cbr"
+ },
+ {
+  "bucket": "jingdiandusong",
+  "key": "东林寺早晚课/东林寺早课.m4a",
+  "size": 20223281,
+  "duration": 3481.0,
+  "bitrate": 41,
+  "method": "afinfo"
+ },
+ {
+  "bucket": "jingdiandusong",
+  "key": "东林寺早晚课/东林寺晚课.m4a",
+  "size": 23693269,
+  "duration": 4035.3,
+  "bitrate": 42,
+  "method": "afinfo"
  }
 ]

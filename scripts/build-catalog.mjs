@@ -143,7 +143,7 @@ for (const s of series) s.bucket = 'daan';
 const O = manifestOthers.filter(o => o.duration);
 const epsOf = (bucket, prefix = '') =>
   O.filter(o => o.bucket === bucket && o.key.startsWith(prefix));
-const stem = k => k.split('/').pop().replace(/\.mp3$/i, '');
+const stem = k => k.split('/').pop().replace(/\.(mp3|m4a)$/i, '');
 const leadNum = k => { const m = stem(k).match(/^(\d+)/); return m ? parseInt(m[1], 10) : 9999; };
 
 function makeSeries({ id, bucket, title, cat, files, sort, titleFn }) {
@@ -200,9 +200,17 @@ series.push(makeSeries({
   sort: (a, b) => a.key.localeCompare(b.key, 'zh'),
   titleFn: o => stem(o.key),
 }));
+// 东林寺早晚课（m4a，与经典念诵同桶，另立一系列；早课在前）
+const ZWK = '东林寺早晚课/';
+series.push(makeSeries({
+  id: 'zwk', bucket: 'dusong', title: '东林寺早晚课', cat: '课诵',
+  files: epsOf('jingdiandusong', ZWK),
+  sort: (a, b) => (stem(a.key).includes('早') ? 0 : 1) - (stem(b.key).includes('早') ? 0 : 1),
+  titleFn: o => stem(o.key).replace(/^东林寺/, ''),
+}));
 series.push(makeSeries({
   id: 'dusong', bucket: 'dusong', title: '经典念诵', cat: '课诵',
-  files: epsOf('jingdiandusong'),
+  files: epsOf('jingdiandusong').filter(o => !o.key.startsWith(ZWK)),
   sort: (a, b) => a.key.localeCompare(b.key, 'zh'),
   titleFn: o => stem(o.key).replace(/（念诵）/, ''),
 }));

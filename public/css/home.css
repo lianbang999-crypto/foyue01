@@ -351,3 +351,12 @@ body[data-od-playing="true"] .fh-chip.playing .fh-eq i { animation-play-state: r
 .fh-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
 .fh-txt strong { max-width: 100%; font-size: 0.88rem; font-weight: 600; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fh-txt em { font-style: normal; color: var(--ink-3); font-size: 0.68rem; font-variant-numeric: tabular-nums; letter-spacing: 0.03em; }
+
+/* —— 首页 · 莲宝（佛乐的新安卓应用）：莲宝坐在莲花上，一句话，一个下载 —— */
+.home-card.lotus-promo { flex-wrap: nowrap; column-gap: 10px; padding: 12px 14px 12px 12px;
+  background: linear-gradient(100deg, var(--card) 0%, color-mix(in srgb, var(--gold-text) 7%, var(--card)) 100%); }
+.lotus-promo .lp-art { width: 64px; height: 64px; flex: none; display: block; }
+.lotus-promo .lp-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.lotus-promo .hc-label { flex: none; margin-bottom: 1px; }
+.lotus-promo strong { font-size: 0.97rem; font-weight: 600; line-height: 1.45; }
+.lotus-promo em { font-style: normal; color: var(--ink-3); font-size: 0.76rem; letter-spacing: 0.04em; }

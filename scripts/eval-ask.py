@@ -66,6 +66,7 @@ def ask(q):
     return {
         'sources': sources, 'answer': answer,
         'verify': done.get('verify'), 'topScore': done.get('topScore'),
+        'lexicalOnly': bool(done.get('lexicalOnly')),
     }
 
 
@@ -107,6 +108,7 @@ def main():
             'quoteOk': v.get('quoteOk', 0),
             'faithful': v.get('faithful'),
             'recall': (hit(r['sources'], expect) if expect else None),
+            'lexicalOnly': r['lexicalOnly'],
             'answer': r['answer'][:400],
         }
         rows.append(row)
@@ -116,7 +118,8 @@ def main():
         else:
             mark = '拒答' if refused else f"{row['cited']}处引用"
             rc = '' if row['recall'] is None else ('  召回✓' if row['recall'] else '  召回✗')
-            print(f'  {i:>2}. {ts:>6}  {mark:<8}{rc}  [{scope}] {q}')
+            lo = '  仅关键词' if row['lexicalOnly'] else ''
+            print(f'  {i:>2}. {ts:>6}  {mark:<8}{rc}{lo}  [{scope}] {q}')
         if i < len(items):
             time.sleep(PACE)
 
@@ -130,6 +133,11 @@ def main():
 
     print('\n══════ 汇总 ══════')
     print(f'  在题 {len(ins)} 题 · 离题 {len(outs)} 题 · 失败 {len(rows)-len(ok)} 题')
+    lex_only = sum(1 for r in ok if r.get('lexicalOnly'))
+    if lex_only:
+        # 向量那一路（嵌入或向量库）这几题没查成，只用关键词答的：这一轮的数比平时低是上游的事，
+        # 不是检索参数改坏了。wrangler tail 里 [ask] embed failed 那几行说得出是限流、额度还是超时。
+        print(f'  仅关键词    {lex_only} 题   ← 向量路当时坏了，这几题的数不能和上一轮直接比')
     if rec:
         print(f'  召回率      {pct(sum(1 for r in rec if r["recall"]), len(rec))}   （只统计标了 expect 的题）')
     if ins:
