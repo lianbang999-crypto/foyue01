@@ -81,7 +81,8 @@ class AppContentHandler implements WebViewAssetLoader.PathHandler {
         String p = normalize(path);
 
         // 〇、放行：这两类属于线上后端，本地没有也不该有
-        if (p.startsWith("api/") || p.startsWith("audio/")) return null;
+        // wc/：印光大师文钞（网站经 Worker 转取 wenchao 站的数据），同样走真网络
+        if (p.startsWith("api/") || p.startsWith("audio/") || p.startsWith("wc/")) return null;
 
         // 一、覆盖层：更新下来的新版目录优先
         File local = new File(overlayDir, p);
