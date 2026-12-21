@@ -114,7 +114,6 @@
       <small>净土法音</small>
     </span>
   </a>
-  <a class="ask-btn" href="#wenda" data-tab="wenda" aria-label="问莲宝"><span class="seal seal-lb" aria-hidden="true"><i>莲</i><i>宝</i></span><span>问莲宝</span></a>
 </header>
 
 <main id="main" tabindex="-1">
@@ -158,7 +157,7 @@
 
   <!-- 听经：听经台 / 有声书 / 佛号 -->
   <section id="view-ting" class="view">
-    <div class="vh"><h2 class="page-title">听经</h2><a class="ask-btn vh-ask" href="#wenda" data-tab="wenda" aria-label="问莲宝"><span class="seal seal-lb" aria-hidden="true"><i>莲</i><i>宝</i></span><span>问莲宝</span></a></div>
+    <div class="vh"><h2 class="page-title">听经</h2></div>
     <p class="page-note vh-note">大安法师讲经 · 有声书 · 佛号</p>
     <div class="seg-row" role="tablist" aria-label="听经栏目">
       <a href="#ting" data-seg="ting">讲经</a>
@@ -276,7 +275,7 @@
        文钞数据取自同门 wenchao 站，经本站 /wc/data/ 同源转取（见 worker/index.js） -->
   <section id="view-wenku" class="view">
     <div id="wkHome">
-      <div class="vh"><h2 class="page-title">文库</h2><a class="ask-btn vh-ask" href="#wenda" data-tab="wenda" aria-label="问莲宝"><span class="seal seal-lb" aria-hidden="true"><i>莲</i><i>宝</i></span><span>问莲宝</span></a></div>
+      <div class="vh"><h2 class="page-title">文库</h2></div>
       <p class="page-note vh-note">文钞与讲记合一 · 进度、收藏、字号共用</p>
       <div class="wk-search"><input id="wkSearch" type="search" maxlength="30" placeholder="搜篇名或原文字句" aria-label="搜索篇目"></div>
       <ol class="ep-list" id="wkSearchResults" hidden></ol>
@@ -348,7 +347,7 @@
   <!-- 我的（2026-12 改版）：页首插画 → 三格统计 → 小花列表（足迹、往问、收藏、已下载、念佛记录…） -->
   <section id="view-wode" class="view">
     <div class="art-banner art-mine" aria-hidden="true"></div>
-    <div class="vh"><h2 class="page-title">我的</h2><a class="ask-btn vh-ask" href="#wenda" data-tab="wenda" aria-label="问莲宝"><span class="seal seal-lb" aria-hidden="true"><i>莲</i><i>宝</i></span><span>问莲宝</span></a></div>
+    <div class="vh"><h2 class="page-title">我的</h2></div>
     <p class="page-note vh-note" id="wodeNote">资料只存在这台手机上</p>
     <div class="stat3" id="wodeStats">
       <a href="#count"><strong id="whToday">0</strong><small>今日念佛</small></a>
@@ -904,16 +903,15 @@
   <a href="#ting" data-tab="ting">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.5"/></svg>
     <span>听经</span></a>
-  <a href="#count" data-tab="nianfo">
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="3.8" r="1.9"/><circle cx="17.6" cy="6" r="1.9"/><circle cx="19.8" cy="11.4" r="1.9"/><circle cx="17.6" cy="16.8" r="1.9"/><circle cx="6.4" cy="16.8" r="1.9"/><circle cx="4.2" cy="11.4" r="1.9"/><circle cx="6.4" cy="6" r="1.9"/><circle cx="12" cy="19.2" r="2.3"/></svg>
-    <span>念佛</span></a>
+  <a class="nav-lb" href="#wenda" data-tab="wenda" aria-label="问莲宝">
+    <span class="lb-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.1-2.9-.4L5 19.5l1.1-3.4C4.5 14.8 3.5 13 3.5 11c0-3.9 3.8-7 8.5-7Z"/><path d="M8.6 11h.01M12 11h.01M15.4 11h.01" stroke-width="2.4"/></svg></span>
+    <span>莲宝</span></a>
   <a href="#wenku" data-tab="wenku">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h14M5 19.5h14"/><rect x="6.5" y="4.5" width="11" height="15" rx="1"/><path d="M9.5 9h5M9.5 12h5M9.5 15h3"/></svg>
     <span>阅读</span></a>
   <a href="#wode" data-tab="wode">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.2-4 4-6 7.5-6s6.3 2 7.5 6"/></svg>
     <span>我的</span></a>
-  <a class="rail-ask" href="#wenda" data-tab="wenda"><span class="seal seal-lb" aria-hidden="true"><i>莲</i><i>宝</i></span><span>问莲宝</span></a>
 </nav>
 <div class="band-mount" aria-hidden="true"></div>
 

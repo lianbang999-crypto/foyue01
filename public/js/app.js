@@ -2836,6 +2836,7 @@ function renderWode() {
     <span class="wr-n">${meta || ''}</span><span class="wr-go">›</span></button>`;
   // 2026-12 改版：几行常驻（没有内容时点开是空状态，比找不到入口好）
   let rows = '';
+  rows += row('count', WODE_IC.beads, '念佛计数', `今日 ${loadNjSafe()} 声`);   // 念佛不在底栏后，入口在首页与这里
   rows += row('trail', WODE_IC.trail, '足迹（最近听、最近读）', hasTrail ? '' : '暂无');
   rows += row('asklog', WODE_IC.ask, '我问莲宝的记录', '');
   rows += row('favs', WODE_IC.star, '我的收藏', favN ? String(favN) : '');
@@ -3515,7 +3516,8 @@ function bindEvents() {
     const b = e.target.closest('[data-wact]');
     if (!b) return;
     const a = b.dataset.wact;
-    if (a === 'trail') { renderTrailSheet(); openCntSheet('trail', '足迹'); }
+    if (a === 'count') { location.hash = '#count'; }
+    else if (a === 'trail') { renderTrailSheet(); openCntSheet('trail', '足迹'); }
     else if (a === 'favs') { renderFavsSheet(); openCntSheet('favs', '我的收藏'); }
     else if (a === 'asklog') { $('#cntSheetBody').innerHTML = histSheetHtml(); openCntSheet('asklog', '我问莲宝的记录'); }
     else if (a === 'njlog') { renderCalendar(); openCntSheet('history', '念佛记录'); }

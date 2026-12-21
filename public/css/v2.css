@@ -44,15 +44,7 @@ html[data-fz="xl"] { font-size: 19px; }
 }
 .seal-lb { width: 28px; height: 28px; font-size: 11.5px; border-radius: 5px; }
 
-/* —— 顶栏：手机上只在首页出现（其余页面标题行自带「问莲宝」） —— */
-.ask-btn .seal { display: flex; }
-.ask-btn > svg { display: none; }
-.ask-btn {
-  min-height: 44px; padding: 5px 14px 5px 6px; gap: 8px;
-  color: var(--ink); background: var(--card-solid); border-color: var(--line);
-  font-size: 0.92rem; letter-spacing: 0.04em;
-}
-.ask-btn.on { color: var(--accent); }
+/* —— 顶栏：手机上只在首页出现（问莲宝已移到底栏正中） —— */
 @media (max-width: 599px) {
   body:not([data-view="home"]) > .top { display: none; }
 }
@@ -62,14 +54,24 @@ html[data-fz="xl"] { font-size: 19px; }
 .page-note { color: var(--ink-cap); font-size: 0.86rem; }
 
 /* —— 导航：手机底部五格 —— */
-.bottom-nav .rail-brand, .bottom-nav .rail-ask { display: none; }
+.bottom-nav .rail-brand { display: none; }
+/* 正中「莲宝」：朱砂圆底 + 白色聊天气泡，比两旁四格大一号、微微浮起 */
+.bottom-nav .lb-ic {
+  width: 46px; height: 46px; border-radius: 50%; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--btn); color: var(--on-btn);
+  margin-top: -22px; box-shadow: 0 0 0 4px var(--card-solid), 0 3px 10px rgba(80, 30, 10, 0.18);
+}
+.bottom-nav a.nav-lb svg { width: 26px; height: 26px; }
+.bottom-nav a.nav-lb.on::after { display: none; }
+.bottom-nav a.nav-lb.on > span:last-child { color: var(--accent); font-weight: 600; }
 .bottom-nav a { min-width: 0; flex: 1; font-size: 0.86rem; gap: 4px; padding: 6px 2px 4px; position: relative; color: var(--ink-cap); }
 .bottom-nav a svg { width: 24px; height: 24px; }
 .bottom-nav a.on::after {
   content: ''; position: absolute; bottom: -3px; left: 50%; width: 4px; height: 4px;
   margin-left: -2px; border-radius: 50%; background: var(--accent);
 }
-/* 阅读与念佛全屏：不显示底栏（念佛防误点，阅读把整屏让给正文） */
+/* 阅读、念佛、莲宝全屏：不显示底栏（念佛防误点，阅读把整屏让给正文，莲宝把底部让给输入框；各页自带返回） */
 @media (max-width: 599px) {
   body[data-view="reader"] .bottom-nav,
   body[data-view="count"] .bottom-nav,
@@ -340,7 +342,7 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
 .sched-item time { width: 70px; }
 
 /* ================= 宽屏 =================
-   平板 600–1023：左侧 92 宽图示栏；电脑 ≥1024：左侧 240 宽侧栏（品牌 + 五项 + 问莲宝）。 */
+   平板 600–1023：左侧 92 宽图示栏；电脑 ≥1024：左侧 240 宽侧栏（品牌 + 首页、听经、莲宝、阅读、我的）。 */
 @media (min-width: 600px) {
   body { padding-left: 92px; }
   .top { display: none; }
@@ -354,13 +356,11 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   .bottom-nav a.on::after { display: none; }
   .bottom-nav .rail-brand { display: flex; margin-bottom: 10px; }
   .bottom-nav .rail-brand .rb-t { display: none; }
-  .bottom-nav .rail-ask { display: flex; margin-top: 10px; border: 1px solid var(--line); }
-  .bottom-nav .rail-ask .seal { display: flex; }
-  .bottom-nav .rail-ask span:not(.seal) { font-size: 0.78rem; }
+  .bottom-nav .lb-ic { width: 38px; height: 38px; margin-top: 0; box-shadow: none; }
+  .bottom-nav a.nav-lb svg { width: 22px; height: 22px; }
   main { max-width: 860px; padding: 24px 36px 40px; }
   main { padding-bottom: 40px !important; }
   footer { padding-bottom: 30px; }
-  .vh-ask { display: none; }   /* 侧栏已有「问莲宝」 */
   #mini.collapsed { left: 104px; right: 12px; max-width: none; margin: 0; bottom: 12px !important; }
   .tiles { gap: 12px; }
   .flower-list .series-card { min-height: 64px; }
@@ -372,7 +372,7 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   .flower-list.series-list, #wkGrid .flower-list, #wcBooks { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
   .flower-list.series-list > li:nth-last-child(2):nth-child(odd), #wkGrid .flower-list > li:nth-last-child(2):nth-child(odd), #wcBooks > li:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
 }
-/* 莲宝页满屏，但宽屏留出侧栏（侧栏里「问莲宝」亮着） */
+/* 莲宝页满屏，但宽屏留出侧栏（侧栏里「莲宝」亮着） */
 @media (min-width: 600px) {
   body[data-view="wenda"] #view-wenda { left: 92px; }
   body[data-view="wenda"] .bottom-nav { display: flex; }
@@ -387,8 +387,8 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   .bottom-nav .rail-brand .rb-t { display: flex; flex-direction: column; align-items: flex-start; }
   .rb-t strong { font-size: 1.2rem; letter-spacing: 0.1em; color: var(--ink); }
   .rb-t small { font-size: 0.78rem; color: var(--ink-cap); }
-  .bottom-nav .rail-ask { margin-top: 18px; border-radius: 999px; padding: 0 12px; }
-  .bottom-nav .rail-ask span:not(.seal) { font-size: 1rem; }
+  .bottom-nav .lb-ic { width: 34px; height: 34px; margin-left: -6px; }
+  .bottom-nav a.nav-lb svg { width: 20px; height: 20px; }
   main { max-width: 1180px; padding: 36px 48px 120px; }
   /* 电脑：底部固定播放条（通栏） */
   #mini.collapsed { left: 240px; right: 0; bottom: 0 !important; border-radius: 0; border-width: 1px 0 0; box-shadow: none; }
