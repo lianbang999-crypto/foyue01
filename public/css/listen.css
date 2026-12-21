@@ -169,6 +169,7 @@ body[data-nf-playing="false"] #btnNf::after {
 }
 .ep-list li .n { color: var(--ink-3); font-size: 0.78rem; width: 30px; flex: none; font-variant-numeric: tabular-nums; }
 .ep-list li .t { flex: 1; line-height: 1.5; }
+.ep-list li .t .ep-desc { display: block; margin-top: 2px; color: var(--ink-3); font-size: 0.78rem; line-height: 1.55; font-weight: 400; }
 .ep-list li .d { color: var(--ink-3); font-size: 0.78rem; flex: none; font-variant-numeric: tabular-nums; }
 .ep-list li .resume { font-size: 0.68rem; color: var(--accent); border: 1px solid var(--accent-soft); background: var(--accent-wash); border-radius: 4px; padding: 1px 5px; flex: none; }
 .ep-list li.playing .t { color: var(--accent); font-weight: 600; }
