@@ -361,7 +361,7 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   main { padding-bottom: 40px !important; }
   footer { padding-bottom: 30px; }
   .vh-ask { display: none; }   /* 侧栏已有「问莲宝」 */
-  #mini.collapsed { left: 104px; bottom: 12px !important; }
+  #mini.collapsed { left: 104px; right: 12px; max-width: none; margin: 0; bottom: 12px !important; }
   .tiles { gap: 12px; }
   .flower-list .series-card { min-height: 64px; }
   body[data-view="count"] .bottom-nav { display: none; }
@@ -390,7 +390,10 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   .bottom-nav .rail-ask { margin-top: 18px; border-radius: 999px; padding: 0 12px; }
   .bottom-nav .rail-ask span:not(.seal) { font-size: 1rem; }
   main { max-width: 1180px; padding: 36px 48px 120px; }
-  #mini.collapsed { left: 240px; right: 0; bottom: 0 !important; border-radius: 0; }
+  /* 电脑：底部固定播放条（通栏） */
+  #mini.collapsed { left: 240px; right: 0; bottom: 0 !important; border-radius: 0; border-width: 1px 0 0; box-shadow: none; }
+  #mini.collapsed .dock { padding: 12px 32px; min-height: 76px; }
+  body[data-mode="od"] main { padding-bottom: 120px !important; }
   body[data-view="count"] { padding-left: 0; }
 
   /* 首页：问候一行 → 宽插画 → 三卡（接着听 / 接着读 / 今日念佛） → 直播 + 今日一句 */
