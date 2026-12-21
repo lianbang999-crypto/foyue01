@@ -2836,12 +2836,11 @@ function renderWode() {
     <span class="wr-n">${meta || ''}</span><span class="wr-go">›</span></button>`;
   // 2026-12 改版：几行常驻（没有内容时点开是空状态，比找不到入口好）
   let rows = '';
-  rows += row('count', WODE_IC.beads, '念佛计数', `今日 ${loadNjSafe()} 声`);   // 念佛不在底栏后，入口在首页与这里
+  rows += row('count', WODE_IC.beads, '念佛计数与记录', `今日 ${loadNjSafe()} 声`);   // 念佛不在底栏后，入口在首页与这里；记录在念佛页里
   rows += row('trail', WODE_IC.trail, '足迹（最近听、最近读）', hasTrail ? '' : '暂无');
   rows += row('asklog', WODE_IC.ask, '我问莲宝的记录', '');
   rows += row('favs', WODE_IC.star, '我的收藏', favN ? String(favN) : '');
   rows += row('downloads', WODE_IC.download, '已下载的讲经', dlN ? `${dlN} 集` : dling ? '下载中' : '');
-  rows += row('njlog', WODE_IC.beads, '念佛记录', '');
   if (hn) rows += row('myhl', WODE_IC.hl, '我的划线', `${hn} 处`);
   $('#wodeContentGroup').innerHTML = rows;
   $('#wodeContentGroup').hidden = !rows;
@@ -4369,6 +4368,10 @@ function bindEvents() {
   });
   syncBasisUI();
   initMic();
+  // 莲宝页在手机上留着底栏：量出底栏实际高度（含安全区），让莲宝页底边停在底栏上方
+  const navEl = document.querySelector('.bottom-nav');
+  const setNavH = () => document.documentElement.style.setProperty('--nav-h', `${navEl.offsetHeight}px`);
+  if (navEl) { setNavH(); if ('ResizeObserver' in window) new ResizeObserver(setNavH).observe(navEl); }
   $('#askNew').addEventListener('click', newThread);
   $('#askHist').addEventListener('click', () => {
     $('#cntSheetBody').innerHTML = histSheetHtml();

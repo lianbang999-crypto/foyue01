@@ -55,27 +55,28 @@ html[data-fz="xl"] { font-size: 19px; }
 
 /* —— 导航：手机底部五格 —— */
 .bottom-nav .rail-brand { display: none; }
-/* 正中「莲宝」：朱砂圆底 + 白色聊天气泡，比两旁四格大一号、微微浮起 */
+/* 正中「莲宝」：朱砂圆底 + 线描气泡含莲（设计稿：圆 46、凸出 17）；选中时字变朱砂、下有圆点 */
 .bottom-nav .lb-ic {
   width: 46px; height: 46px; border-radius: 50%; flex: none;
   display: flex; align-items: center; justify-content: center;
-  background: var(--btn); color: var(--on-btn);
+  background: var(--accent); color: var(--on-accent);
   margin-top: -22px; box-shadow: 0 0 0 4px var(--card-solid), 0 3px 10px rgba(80, 30, 10, 0.18);
 }
-.bottom-nav a.nav-lb svg { width: 26px; height: 26px; }
-.bottom-nav a.nav-lb.on::after { display: none; }
-.bottom-nav a.nav-lb.on > span:last-child { color: var(--accent); font-weight: 600; }
+.bottom-nav a.nav-lb svg { width: 28px; height: 28px; }
+.bottom-nav a.nav-lb.on > span:last-child { color: var(--accent); }
 .bottom-nav a { min-width: 0; flex: 1; font-size: 0.86rem; gap: 4px; padding: 6px 2px 4px; position: relative; color: var(--ink-cap); }
 .bottom-nav a svg { width: 24px; height: 24px; }
 .bottom-nav a.on::after {
   content: ''; position: absolute; bottom: -3px; left: 50%; width: 4px; height: 4px;
   margin-left: -2px; border-radius: 50%; background: var(--accent);
 }
-/* 阅读、念佛、莲宝全屏：不显示底栏（念佛防误点，阅读把整屏让给正文，莲宝把底部让给输入框；各页自带返回） */
+/* 阅读与念佛全屏：不显示底栏（念佛防误点，阅读把整屏让给正文）。莲宝是分页，底栏照常在，输入框停在底栏上方 */
 @media (max-width: 599px) {
   body[data-view="reader"] .bottom-nav,
-  body[data-view="count"] .bottom-nav,
-  body[data-view="wenda"] .bottom-nav { display: none; }
+  body[data-view="count"] .bottom-nav { display: none; }
+  body[data-view="wenda"] .bottom-nav { display: flex; z-index: 26; }   /* 压过莲宝页，正中圆钮凸出的一截才不被盖住 */
+  body[data-view="wenda"] #view-wenda { bottom: var(--nav-h, 64px); }
+  body[data-view="wenda"] #mini.collapsed { bottom: calc(72px + env(safe-area-inset-bottom)); }
   body[data-view="reader"] main, body[data-view="count"] main { padding-bottom: 24px; }
 }
 /* 旧版在 720px 起把底栏藏掉、改用顶栏页签；新版顶栏不再放页签，底栏/侧栏一直在 */
@@ -288,8 +289,11 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
 .rf-pct { color: var(--ink-cap); font-size: 0.9rem; padding-right: 10px; font-variant-numeric: tabular-nums; }
 
 /* —— 莲宝：标题印、往问新问带字、依据三选一、话筒 —— */
-.ask-ttl { display: flex; align-items: center; gap: 10px; }
+#askBack { display: none; }                    /* 莲宝是分页，不需返回键 */
+.ask-top { grid-template-columns: 1fr auto; padding-left: 16px; }
+.ask-ttl { display: flex; align-items: center; gap: 10px; text-align: left; }
 .ask-ttl .seal { display: flex; width: 34px; height: 34px; font-size: 13px; }
+.ask-ttl, .ask-ttl-t { min-width: 0; }
 .ask-ttl-t { display: flex; flex-direction: column; }
 .ask-ic-t { width: auto !important; padding: 0 10px; gap: 4px; font-family: inherit; font-size: 0.9rem; color: var(--link); }
 .ask-ic-t svg { width: 18px !important; height: 18px !important; }
