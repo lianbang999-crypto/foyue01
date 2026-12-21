@@ -189,6 +189,7 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
 .flower-list .t strong { font-size: 1.06rem; font-weight: 600; letter-spacing: 0.02em; line-height: 1.45; }
 .flower-list .t small { color: var(--ink-cap); font-size: 0.84rem; letter-spacing: 0.02em; }
 .flower-list > li[data-wc] .t { font-size: 1.02rem; }
+.arch, .sc-bar { display: none; }
 .flower-list .go { color: var(--ink-3); font-size: 1.2rem; flex: none; }
 .flower-list .st { flex: none; font-size: 0.86rem; color: var(--ink-cap); }
 .flower-list .st-on { color: var(--link); }
@@ -420,6 +421,23 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   .hw-go { width: auto; min-height: 48px; margin: auto 0 0 auto; padding: 8px 26px; }
 
 
+  /* 听经：三栏卡片（九色鹿主题配拱窗小插图） */
+  .flower-list.series-list { grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .flower-list.series-list > li { border: 0; }
+  .flower-list.series-list .series-card {
+    min-height: 116px; padding: 16px 18px; gap: 16px; align-items: center;
+    background: var(--card-solid); border: 1px solid var(--line); border-radius: var(--r-card);
+  }
+  .flower-list.series-list .series-card::before { display: none; }
+  .flower-list.series-list .go { display: none; }
+  .flower-list.series-list .series-card { flex-wrap: wrap; }
+  .flower-list.series-list .st { position: absolute; right: 18px; bottom: 30px; }
+  .sc-bar { display: block; height: 4px; border-radius: 2px; background: var(--track); margin-top: 10px; overflow: hidden; }
+  .sc-bar i { display: block; height: 100%; background: var(--btn); }
+
   /* 阅读：正文 38–40 字宽 */
   .reader, .rd-head, .reader-nav { max-width: 760px; }
 }
+
+.empty-note { text-align: center; color: var(--ink-cap); font-size: 0.95rem; line-height: 1.7; }
+.wk-none { text-align: center; color: var(--ink-cap); padding: 12px 0; }

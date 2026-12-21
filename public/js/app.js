@@ -1287,7 +1287,9 @@ function seriesResume(s) {
   return best;
 }
 
+const ARCH = ['deer-stand', 'hills', 'deer-water', 'deer-rest', 'cart', 'waves'];
 function seriesGroupsHtml(cats) {
+  let archN = 0;
   // 单栏大列表（2026-12 改版）：每部一行，右侧写「听到第几讲 / 已听完 / 直播中」
   const liveSid = liveItem?.ep?.seriesId;
   let html = '';
@@ -1301,8 +1303,13 @@ function seriesGroupsHtml(cats) {
       const tag = s.id === liveSid ? '<span class="st st-live">直播中</span>'
         : allDone ? '<span class="st">已听完</span>'
         : r ? `<span class="st st-on">听到第${r.idx + 1}${s.cat === '讲经' || s.cat === '讲座' ? '讲' : '集'}</span>` : '';
+      // 宽屏卡片：左侧拱窗小插图（只作插画）+ 底部进度条（已听完的集数）
+      const nDone = s.episodes.filter(isDone).length;
+      const frac = allDone ? 1 : r ? Math.max(nDone, r.idx) / s.count : nDone / s.count;
       html += `<li><a class="series-card" href="/series/${encodeURIComponent(s.id)}" data-series="${s.id}">
-        <span class="t"><strong>${esc(s.title)}</strong><small>${s.count} ${s.cat === '讲经' ? '讲' : '集'} · ${fmtDur(s.totalDur)}</small></span>
+        <span class="arch arch-${ARCH[archN++ % ARCH.length]}" aria-hidden="true"></span>
+        <span class="t"><strong>${esc(s.title)}</strong><small>${s.count} ${s.cat === '讲经' ? '讲' : '集'} · ${fmtDur(s.totalDur)}</small>
+        ${frac > 0 ? `<span class="sc-bar" aria-hidden="true"><i style="width:${Math.round(frac * 100)}%"></i></span>` : ''}</span>
         ${tag}<span class="go" aria-hidden="true">›</span></a></li>`;
     }
     html += '</ol></div>';
@@ -1344,7 +1351,7 @@ function runSearch(qRaw) {
   res.innerHTML =
     (cards.length ? `<div class="lib-grid">${cards.join('')}</div>` : '') +
     (eps.length ? `<ol class="ep-list search-eps">${eps.join('')}</ol>` : '') +
-    (cards.length || eps.length ? '' : '<p class="page-note">未找到相关内容</p>');
+    (cards.length || eps.length ? '' : '<span class="empty-art arch-waves" aria-hidden="true"></span><p class="page-note empty-note">没有找到。可以换个说法，例如经名里的两三个字，或「第3讲」。</p>');
   res.hidden = false;
 }
 
@@ -2856,11 +2863,11 @@ function listenMonthLabel() {
 
 // 我的内容弹层：足迹 / 收藏 / 离线下载（划线复用 renderHlSheet）
 function renderTrailSheet() {
-  $('#cntSheetBody').innerHTML = (listenCardHtml('最近在听') + readCardHtml('最近在读')) || '<p class="bk-note">还没有足迹。</p>';
+  $('#cntSheetBody').innerHTML = (listenCardHtml('最近在听') + readCardHtml('最近在读')) || '<span class="empty-art arch-deer-rest" aria-hidden="true"></span><p class="bk-note empty-note">还没有足迹。听过、读过的会记在这里，下次接着来。</p>';
 }
 function renderFavsSheet() {
   $('#cntSheetBody').innerHTML = favsHtml()
-    || '<p class="bk-note">还没有收藏。听经时点「收藏」、阅读时点书签，即可收入此处。</p>';
+    || '<span class="empty-art arch-hills" aria-hidden="true"></span><p class="bk-note empty-note">还没有收藏。听经时点「收藏」、阅读时点书签，就会收在这里。</p>';
 }
 function renderDownloadsSheet() { $('#cntSheetBody').innerHTML = downloadsHtml(); }
 
@@ -3682,7 +3689,7 @@ function bindEvents() {
           <span class="n">钞</span>
           <span class="t">${esc(it.title)}<small>《${esc(it.book.name)}》</small></span>
           ${progLabelOf('wc/' + it.id)}</li>`).join('')
-      : '<li class="wk-none">未找到相关篇目</li>';
+      : '<li class="wk-none"><span class="empty-art arch-deer-water" aria-hidden="true"></span>没有找到这一篇。可以只输入篇名里的两三个字。</li>';
     res.hidden = false;
     $('#wkGrid').hidden = true;
     $('#wkResume').hidden = true;

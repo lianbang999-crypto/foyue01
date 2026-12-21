@@ -151,6 +151,13 @@ body[data-skin="jsl"] .ask-send { background: var(--btn); color: var(--on-btn); 
   body[data-skin="jsl"][data-view="wode"] main, body[data-skin="jsl"][data-view="count"] main { padding-top: 28px; }
   body[data-skin="jsl"][data-view="count"] .band-mount { display: none !important; }
   body[data-skin="jsl"] .art-mine, body[data-skin="jsl"] .art-nianfo { margin: 0 0 10px; border-radius: 16px; }
+  /* 宽屏页首：小裁切放大会糊，改从整幅长卷里取同一段，高度封顶 */
+  body[data-skin="jsl"] :is(.art-live, .art-mine, .art-nianfo) {
+    aspect-ratio: auto; height: clamp(150px, 22vw, 230px); background-image: url("/img/jsl/scroll.webp");
+  }
+  body[data-skin="jsl"] .art-live { background-size: auto 240%; background-position: 70% 62%; }
+  body[data-skin="jsl"] .art-mine { background-size: auto 330%; background-position: 0% 2%; }
+  body[data-skin="jsl"] .art-nianfo { background-size: auto 330%; background-position: 8% 4%; max-width: 860px; margin: 0 auto 10px; }
 }
 @media (min-width: 1024px) {
   body[data-skin="jsl"] .band-mount, body[data-skin="jsl"][data-view="home"] .band-mount { width: 240px; height: 40px; }
@@ -161,3 +168,16 @@ body[data-skin="jsl"] .ask-send { background: var(--btn); color: var(--on-btn); 
     border-radius: 6px var(--r-card) var(--r-card) 6px; padding: 22px 26px;
   }
 }
+
+/* 拱窗小插图（宽屏讲经卡片、空状态）：只作插画 */
+@media (min-width: 1024px) {
+  body[data-skin="jsl"] .series-list .arch { display: block; flex: none; width: 72px; height: 84px; background-position: center; background-size: contain; background-repeat: no-repeat; }
+}
+body[data-skin="jsl"] .arch-deer-stand { background-image: url("/img/jsl/arch-deer-stand.webp"); }
+body[data-skin="jsl"] .arch-deer-rest { background-image: url("/img/jsl/arch-deer-rest.webp"); }
+body[data-skin="jsl"] .arch-deer-water { background-image: url("/img/jsl/arch-deer-water.webp"); }
+body[data-skin="jsl"] .arch-hills { background-image: url("/img/jsl/arch-hills.webp"); }
+body[data-skin="jsl"] .arch-waves { background-image: url("/img/jsl/arch-waves.webp"); }
+body[data-skin="jsl"] .arch-cart { background-image: url("/img/jsl/arch-cart.webp"); }
+body[data-skin="jsl"] .empty-art { display: block; width: 120px; height: 140px; margin: 18px auto 8px; background-position: center; background-size: contain; background-repeat: no-repeat; }
+.empty-art { display: none; }
