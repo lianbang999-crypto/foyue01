@@ -1,0 +1,163 @@
+/* 佛乐 · 九色鹿主题（2026-12 改版，与「纸墨」并列可选，新访客默认）
+   沿用莲宝 app 已定的九色鹿主题（A 高饱和朱砂石绿），色值见 brand/jiuselu/主题规范-tokens.md
+   与 brand/jiuselu/foyue新版-交付清单.md。字体霞鹜文楷 GB Screen（public/fonts/，SIL OFL 1.1）。
+   插画只用九色鹿长卷（public/img/jsl/），只作插画：不做按钮、图示、可拖动的东西；
+   插画上不压按钮。一个画面只用一种纹样带（首页底部山形带、其余页顶部山形带、念佛页底部水纹带）。 */
+
+/* —— 色彩 token：浅色 —— */
+body[data-theme="jsl"] {
+  --bg: #F6EFE4; --bg-deep: #EEE4D4;
+  --ink: #342821; --ink-2: #68584C; --ink-3: #6E5E52; --ink-cap: #68584C;
+  --card: #FCF8F0; --card-solid: #FCF8F0; --sunken: #EEE4D4;
+  --line: #DCCDB9;
+  --sky: #F6EFE4;
+  --c-zhusha: #C1340F; --c-zhusha-rgb: 193, 52, 15;
+  --gold-line: #DCCDB9; --gold-text: #96280E;
+  --on-accent: #FAF6EE;
+  --btn: #266852; --btn-press: #1D5241; --on-btn: #FAF6EE;
+  --link: #266852;
+  --track: #E3D6C3;
+  --soft: #E3EFE7;
+  --tile-1: #266852; --tile-2: #C1340F; --tile-3: #3D5768;
+  --ochre: #E18D3F; --green-soft: #5EA37A;
+}
+/* —— 色彩 token：深色（插画不变暗，文字链接改浅石绿） —— */
+body[data-theme="jsl-night"] {
+  --bg: #1C1613; --bg-deep: #14100E;
+  --ink: #F0E4D2; --ink-2: #BAA896; --ink-3: #A8968A; --ink-cap: #BAA896;
+  --card: #2A211C; --card-solid: #2A211C; --sunken: #14100E;
+  --line: #4A3C32;
+  --sky: #1C1613;
+  --c-zhusha: #E26846; --c-zhusha-rgb: 226, 104, 70;
+  --gold-line: #4A3C32; --gold-text: #E8A460;
+  --on-accent: #1C1613;
+  --btn: #2F7A60; --btn-press: #2A6B54; --on-btn: #FAF6EE;
+  --link: #7CC4A0;
+  --track: #3A2E27;
+  --soft: #21352C;
+  --tile-1: #2F7A60; --tile-2: #C1340F; --tile-3: #3D5768;
+  --ochre: #E8A460; --green-soft: #5EA37A;
+}
+/* 印章永远是朱砂底壁白字（深色模式也不反色，印就是印） */
+body[data-skin="jsl"] .seal { background: #C1340F; color: #FAF6EE; }
+
+/* —— 字体与基调 —— */
+body[data-skin="jsl"] {
+  --serif: "LXGW WenKai GB Screen", "LXGW WenKai Screen", "LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", var(--serif-fallback, serif);
+  --r-card: 14px; --r-btn: 18px;
+  --bloom-sm: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-8 -12 16 28'%3E%3Cpath d='M0,2 V14 M0,8 L-5,3 M0,8 L5,3' stroke='%235EA37A' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3Cg fill='%23C1340F'%3E%3Ccircle cx='0' cy='-9' r='2.6'/%3E%3Ccircle cx='-4.2' cy='-5' r='2.6'/%3E%3Ccircle cx='4.2' cy='-5' r='2.6'/%3E%3Ccircle cx='0' cy='-4.4' r='2.6'/%3E%3Ccircle cx='-6' cy='0' r='2.6'/%3E%3Ccircle cx='6' cy='0' r='2.6'/%3E%3C/g%3E%3C/svg%3E");
+  letter-spacing: 0.01em;
+}
+body[data-skin="jsl"] .sky::after { display: none; }   /* 壁白不要宣纸纤维颗粒 */
+body[data-skin="jsl"] :is(button, input, textarea, select) { font-family: var(--serif); }
+
+/* 品牌：朱砂印「佛乐」替下飞天圆章 */
+body[data-skin="jsl"] .lotus { display: none; }
+body[data-skin="jsl"] .seal-fy { display: flex; }
+
+/* 板块标题：九色鹿版不要颜料标布与泥金引线，字放大 */
+body[data-skin="jsl"] .page-title { font-size: 1.62rem; margin: 12px 0 4px; letter-spacing: 0.06em; }
+body[data-skin="jsl"] .page-title::before, body[data-skin="jsl"] .page-title::after { display: none; }
+
+/* 卡片：实色壁白卡、细框、中圆角，不要毛玻璃 */
+body[data-skin="jsl"] :is(.home-card, .series-card, .live-card, .wode-group, .home-live, .live-strip) {
+  background: var(--card-solid); backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+body[data-skin="jsl"] .flower-list .series-card { background: transparent; }
+body[data-skin="jsl"] #view-home .home-live { border: 0; border-radius: 0; padding: 10px 6px 12px; background: transparent; }
+body[data-skin="jsl"] .live-strip { border-left-width: 1px; border-radius: var(--r-card); }
+
+/* —— 长卷插画（只作插画） —— */
+body[data-skin="jsl"] .art-banner {
+  display: block; border-radius: 16px; background: #C1340F center / cover no-repeat;
+  margin: 0 0 6px;
+}
+body[data-skin="jsl"] .art-home { aspect-ratio: 350 / 150; background-image: url("/img/jsl/home.webp"); }
+body[data-skin="jsl"] .art-live { aspect-ratio: 470 / 205; background-image: url("/img/jsl/live.webp"); margin-top: 8px; }
+body[data-skin="jsl"] .art-mine {
+  aspect-ratio: 390 / 100; background-image: url("/img/jsl/mine.webp");
+  margin: -8px -20px 10px; border-radius: 0;
+}
+body[data-skin="jsl"] .art-nianfo {
+  aspect-ratio: 390 / 120; background-image: url("/img/jsl/nianfo.webp");
+  margin: -8px -20px 4px; border-radius: 0;
+}
+
+/* —— 纹样带：首页底部、其余页顶部山形带；念佛页底部水纹带 —— */
+body[data-skin="jsl"] .band-mount {
+  display: block; position: fixed; left: 0; right: 0; top: 0; height: 26px; z-index: 5; pointer-events: none;
+  background: url("/img/jsl/band-m.webp") left top / auto 100% repeat-x;
+}
+body[data-skin="jsl"] main { padding-top: 34px; }
+body[data-skin="jsl"][data-view="home"] main, body[data-skin="jsl"][data-view="home"] { padding-top: 0; }
+body[data-skin="jsl"][data-view="home"] .band-mount { top: auto; bottom: calc(66px + env(safe-area-inset-bottom)); height: 30px; }
+body[data-skin="jsl"]:is([data-view="count"], [data-view="wode"], [data-view="live"], [data-view="reader"], [data-view="wenda"]) .band-mount { display: none; }
+body[data-skin="jsl"][data-view="wode"] main, body[data-skin="jsl"][data-view="count"] main { padding-top: 0; }
+body[data-skin="jsl"][data-view="home"] main { padding-bottom: 130px; }
+body[data-skin="jsl"] .band-water {
+  display: block; height: 42px; margin: 24px -20px 0;
+  background: url("/img/jsl/band-w.webp") left top / auto 100% repeat-x;
+}
+body[data-skin="jsl"] footer { display: none; }
+
+/* —— 底栏：壁白实底 —— */
+body[data-skin="jsl"] .bottom-nav { background: var(--card-solid); backdrop-filter: none; -webkit-backdrop-filter: none; border-top: 1px solid var(--line); }
+body[data-skin="jsl"] .bottom-nav a.on { color: var(--c-zhusha); }
+
+/* —— 播放器：九色鹿立鹿封面；迷你播放器鹿头小图 —— */
+body[data-skin="jsl"] .pl-art .pl-lotus, body[data-skin="jsl"] .pl-art::before { display: none; }
+body[data-skin="jsl"] .pl-art { width: min(64vw, 250px, 34vh); height: auto; aspect-ratio: 1; border-radius: 20px; overflow: hidden; box-shadow: none; background: none; }
+body[data-skin="jsl"] .art-cover { display: block; width: 100%; height: 100%; background: url("/img/jsl/player.webp") center / cover; }
+body[data-skin="jsl"] .dock-art .lotus { display: none; }
+body[data-skin="jsl"] .art-thumb { display: block; width: 100%; height: 100%; border-radius: 8px; background: url("/img/jsl/thumb.webp") center / cover; }
+body[data-skin="jsl"] .dock-art { width: 44px; height: 44px; border-radius: 8px; overflow: hidden; padding: 0; background: none; border: 0; }
+body[data-skin="jsl"] #mini.collapsed { background: var(--card-solid); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: none; }
+body[data-skin="jsl"] .mini-pp { background: var(--btn); color: var(--on-btn); width: 40px; height: 40px; border-radius: 50%; }
+body[data-skin="jsl"] .mini-line i { background: var(--btn); }
+body[data-skin="jsl"] #miniSeek::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--track); }
+body[data-skin="jsl"] #miniSeek::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -6px; background: var(--btn); }
+body[data-skin="jsl"] #miniSeek::-moz-range-track { height: 6px; background: var(--track); }
+body[data-skin="jsl"] #miniSeek::-moz-range-thumb { width: 18px; height: 18px; background: var(--btn); }
+body[data-skin="jsl"] .player { background: var(--bg); }
+
+/* —— 直播页 —— */
+body[data-skin="jsl"] .live-card { border-radius: var(--r-card); }
+body[data-skin="jsl"] .play-big { background: var(--btn); color: var(--on-btn); box-shadow: none; }
+body[data-skin="jsl"] .progress-fill { background: var(--btn); }
+
+/* —— 念佛：四色念珠环、壁白大珠 —— */
+body[data-skin="jsl"] .nj-ring { stroke: var(--btn); }
+body[data-skin="jsl"] .nj-ring-bg { stroke: var(--track); opacity: 1; }
+body[data-skin="jsl"] .nj-bead-big { background: var(--card-solid); box-shadow: 0 0 0 1px var(--line); }
+body[data-skin="jsl"] .nj-center strong { color: var(--ink); }
+
+/* —— 阅读器 —— */
+body[data-skin="jsl"] .reader h2::after { background: var(--bloom-sm) center / 14px 24px no-repeat; height: 26px; width: 100%; border: 0; }
+body[data-skin="jsl"] .reader .reader-sub { color: var(--ink-cap); }
+body[data-skin="jsl"] .reader-bar { background: var(--bg); }
+body[data-skin="jsl"] .reader .p-orig, body[data-skin="jsl"] .reader .has-yw .yw { border-left-color: var(--c-zhusha); }
+body[data-skin="jsl"] .reader .has-yw .yw { background: var(--card-solid); }
+
+/* —— 莲宝 —— */
+body[data-skin="jsl"] .seal-q { background: var(--c-zhusha); }
+body[data-skin="jsl"] .ask-send { background: var(--btn); color: var(--on-btn); }
+
+/* —— 宽屏：侧栏底部山形带，顶部不再铺带 —— */
+@media (min-width: 600px) {
+  body[data-skin="jsl"] .band-mount, body[data-skin="jsl"][data-view="home"] .band-mount {
+    display: block !important; top: auto; bottom: 0; right: auto; width: 92px; height: 34px; z-index: 26;
+  }
+  body[data-skin="jsl"] main, body[data-skin="jsl"][data-view="home"] main,
+  body[data-skin="jsl"][data-view="wode"] main, body[data-skin="jsl"][data-view="count"] main { padding-top: 28px; }
+  body[data-skin="jsl"][data-view="count"] .band-mount { display: none !important; }
+  body[data-skin="jsl"] .art-mine, body[data-skin="jsl"] .art-nianfo { margin: 0 0 10px; border-radius: 16px; }
+}
+@media (min-width: 1024px) {
+  body[data-skin="jsl"] .band-mount, body[data-skin="jsl"][data-view="home"] .band-mount { width: 240px; height: 40px; }
+  body[data-skin="jsl"] .art-home { aspect-ratio: 1500 / 370; background-image: url("/img/jsl/scroll.webp"); background-size: 152% auto; background-position: 2% 56%; }
+  body[data-skin="jsl"] main, body[data-skin="jsl"][data-view="home"] main { padding-top: 40px; }
+  body[data-skin="jsl"] #view-home .home-live {
+    background: var(--card-solid); border: 1px solid var(--line); border-left: 4px solid var(--c-zhusha);
+    border-radius: 6px var(--r-card) var(--r-card) 6px; padding: 22px 26px;
+  }
+}

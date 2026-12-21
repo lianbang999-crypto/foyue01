@@ -2,7 +2,7 @@
 // 音频（/audio/*，Range 分段）与问道接口（/api/*）不经缓存，永远直连网络。
 // 改动壳资源清单或需要强制刷新客户端缓存时，把 VER 加一。
 
-const VER = 'fy-v55';
+const VER = 'fy-v56';   // 2026-12 改版：九色鹿主题、文库合并文钞
 const SHELL = [
   '/js/analytics.js?v=20261009-stats1',
   '/',
@@ -21,6 +21,8 @@ const SHELL = [
   '/js/vault.js',
   '/js/sync.js',
   '/js/appinstall.js',
+  '/js/pairs.js',
+  '/js/wenchao.js',
   '/favicon.png',
   '/icon-192.png',
   '/icon-512.png',

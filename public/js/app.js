@@ -1,11 +1,11 @@
 // 佛乐 · 主应用
-// 底部导航：首页（今日案头）/ 听经（听经台·有声书·佛号）/ 文库（阅读站）/ 我的（数珠计数）
-// 问道（文库RAG问答）在顶栏右上角
+// 导航（2026-12 改版）：首页 / 听经（讲经·有声书·佛号·直播）/ 念佛 / 阅读（讲记与印光大师文钞合一）/ 我的
+// 莲宝（原「问法」「问道」，文库 RAG 问答）在每页标题右侧「问莲宝」
 // 播放模式：live 直播（确定性排播全网同步）/ od 点播（进度记忆）/ nianfo 佛号（循环+定课）
 
 import {
   createStation, stationNow, fmtClock, fmtDur, fmtMMSS, bjParts,
-  nowMs, setClockSkew, clockSkewMs,
+  nowMs, setClockSkew, clockSkewMs, EPOCH_UTC_MS,
 } from './station.js';
 import { SERIES_INTROS } from './intros.js';
 import { initI18n } from './i18n.js';
@@ -27,12 +27,17 @@ import {
   initAsk, buildWenda, loadChat, sendQuestion, shareAnswer, pruneRt, pathToHash,
   isAsking, abortAsk, chatMsg, newThread, openThread, clearThreads, histSheetHtml, retryExchange,
   growInput, syncAskUI, speakAnswer, stopSpeak, isSpeaking, speakable,
+  setAskBasis, syncBasisUI, initMic,
 } from './ask.js';
+import { textOf, audioOf, audioCountIn } from './pairs.js';
+import * as WC from './wenchao.js';
 
 const audio = $('#audio');
 const SITE_TITLE = '佛乐 · 净土法音';
-const RATES = [1, 1.25, 1.5, 1.75, 2, 0.75];
-const FONT_SIZES = [17, 19, 21, 24];
+const RATES = [1, 1.1, 1.25, 1.5, 0.8, 0.9];   // 语速：长辈常要放慢，0.8×–1.5×（A4）
+const FONT_SIZES = [16, 17, 19, 22];   // 阅读字号：小 / 标准 / 大 / 特大（新用户默认「大」）
+const FS_NAMES = ['小', '标准', '大', '特大'];
+const FS_DEFAULT = 19;
 const LINE_HEIGHTS = [1.75, 2.05, 2.4];   // 阅读行距：紧凑 / 适中 / 疏朗
 const READER_SANS = '-apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif';
 const TING_CATS = ['讲经', '讲座', '问答', '诗偈'];
@@ -66,6 +71,7 @@ let pendingReaderBack = null;      // 从问法引用跳转阅读时，返回键
 let askBackHash = '#home';         // 问法独占整屏，返回键回进入前的那一页
 let pendingHlTarget = null;        // 从「我的划线」跳转时定位到的段落 {path, p}
 let allChapters = null;            // 文库全部篇目（阅读页标题搜索用）
+let listenAcc = 0;                 // 本月听经：尚未落盘的秒数
 
 init();
 
@@ -115,6 +121,8 @@ async function init() {
   buildFohao();
   buildHome();
   applyThemePref();
+  applyUiFs();
+  $('#timeShowVal').textContent = TIME_SHOW.find((x) => x.id === timeShow())?.name || '北京 + 当地';
   bindEvents();
   initSkipLink();
   // 问道模块的繁简转换由此注入：它若自行 import 简繁那套，依赖链会绕回本文件
@@ -190,11 +198,14 @@ function showLibError() {
   document.body.appendChild(el);
 }
 
-// 外观偏好只两档。这份清单是单一数据源 —— 设置页那一行的当前值、
-// 弹层里的选项与说明都从这里出，与 LANGS 同一套路。
+// 外观偏好。这份清单是单一数据源 —— 设置页那一行的当前值、弹层里的选项与说明都从这里出。
+// 九色鹿（2026-12 改版）是新访客的默认；纸墨与四时流转照旧可选。
 const THEMES = [
-  { id: 'day',  name: '纸墨',     desc: '宣纸为底，终日不变' },
-  { id: 'auto', name: '四时流转', desc: '随播出时段在晨曦·纸墨·暮色·夜烛之间流转' },
+  { id: 'jsl',       name: '九色鹿',      desc: '敦煌九色鹿长卷 · 朱砂石绿，深浅随手机设置' },
+  { id: 'jsl-day',   name: '九色鹿 · 浅色', desc: '壁白底，终日不变' },
+  { id: 'jsl-night', name: '九色鹿 · 深色', desc: '夜里看不刺眼，插画不变暗' },
+  { id: 'day',       name: '纸墨',        desc: '宣纸为底，终日不变' },
+  { id: 'auto',      name: '四时流转',    desc: '随播出时段在晨曦·纸墨·暮色·夜烛之间流转' },
 ];
 const THEME_PREFS = THEMES.map((t) => t.id);
 
@@ -207,37 +218,90 @@ function themeName(v) {
 // body[data-theme] 会落到一个没有定义的档上，--bg / --ink / --accent
 // 全部无处取值，整页配色当场塌掉。故凡读这个偏好的地方一律走这里，
 // 不要各自 localStorage.getItem —— 每秒的 tick() 也在读它。
+// 从没选过的人（键不存在）落九色鹿；存过旧值的老用户迁回纸墨，不替人换装。
 function themePref() {
-  const v = localStorage.getItem('fy.theme') || 'day';
+  const v = localStorage.getItem('fy.theme');
+  if (!v) return 'jsl';
   if (THEME_PREFS.includes(v)) return v;
   setLS('fy.theme', 'day');
   return 'day';
 }
 
-// 外观偏好：首次访问默认纸墨；用户可改为四时流转。
-// 设置页那一行的当前值在此更新；弹层里的选中态在 openTheme() 打开时现铺。
+const darkMQ = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+/** 偏好 → 实际挂到 body 上的档。四时流转要看此刻的播出时段，故由调用方传入 */
+function resolveTheme(pref, autoTheme) {
+  if (pref === 'jsl') return darkMQ?.matches ? 'jsl-night' : 'jsl';
+  if (pref === 'jsl-day') return 'jsl';
+  if (pref === 'auto') return autoTheme || 'day';
+  return pref;
+}
+function setThemeAttr(theme) {
+  const jsl = theme.startsWith('jsl');
+  document.body.dataset.theme = theme;
+  document.body.dataset.skin = jsl ? 'jsl' : 'paper';
+  document.documentElement.dataset.skin = jsl ? 'jsl' : 'paper';
+  // 文楷字体表只在九色鹿时挂（纸墨仍是宋体，一片字体也不下）
+  if (jsl && !$('#wkFont')) {
+    const l = document.createElement('link');
+    l.rel = 'stylesheet'; l.href = '/fonts/wenkai.css'; l.id = 'wkFont';
+    document.head.appendChild(l);
+  }
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeMetaColor(theme));
+}
+
+// 外观偏好：设置页那一行的当前值在此更新；弹层里的选中态在 openTheme() 打开时现铺。
 function applyThemePref() {
   const pref = themePref();
   const el = $('#themeVal');
   if (el) el.textContent = themeName(pref);
-  let theme = pref;
-  if (pref === 'auto') theme = station.liveAt(stationNow()).item.block.theme;
-  document.body.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', themeMetaColor(theme));
+  setThemeAttr(resolveTheme(pref, pref === 'auto' ? station.liveAt(stationNow()).item.block.theme : null));
 }
+darkMQ?.addEventListener?.('change', () => { if (station) applyThemePref(); });
 
 // 系统状态栏底色须与页面顶边一致，否则安全区上下露出异色条。
-// 取的是各主题 --sky 渐变的**首色**而非 --bg：.sky 是铺满视口的 fixed 层
-// （style.css .sky { position: fixed; inset: 0 }），顶边真正露出来的是渐变起点。
-// 晨曦、暮色两档尤其明显 —— --bg 是宣纸 #f6f1e6 / #efe7d4，
-// 而顶边其实是更重一阶的 #e7dcc4，差着一眼能看出的一截。
-// 改这里时请对着 style.css 里的 --sky 首色同步（现为文钞纸阶）。
+// 纸墨各档取 --sky 渐变的**首色**（.sky 是铺满视口的 fixed 层，顶边露出来的是渐变起点）；
+// 九色鹿取页面底色。改这里时请对着 base.css / jsl.css 同步。
 const THEME_BG = {
   day: '#efe7d4', dawn: '#e7dcc4', dusk: '#e7dcc4', night: '#171310',
+  jsl: '#F6EFE4', 'jsl-night': '#1C1613',
 };
 function themeMetaColor(theme) {
   return THEME_BG[theme] || THEME_BG.day;
+}
+
+/* ================= 字号（全站）与时间显示 =================
+   字号三档：标准 / 大 / 特大，管全站界面（根字号）与阅读正文。新用户默认「大」。
+   时间显示：北京 + 当地（默认）/ 只看北京 / 只看当地（A9）。 */
+const UI_FS = [
+  { id: 'm', name: '标准', root: 16, reader: 17 },
+  { id: 'l', name: '大', root: 17, reader: 19 },
+  { id: 'xl', name: '特大', root: 19, reader: 22 },
+];
+function uiFs() { return UI_FS.find((x) => x.id === localStorage.getItem('fy.uifs')) || UI_FS[1]; }
+function applyUiFs() {
+  const f = uiFs();
+  document.documentElement.dataset.fz = f.id;
+  const el = $('#fsVal');
+  if (el) el.textContent = f.name;
+}
+const TIME_SHOW = [
+  { id: 'both', name: '北京 + 当地' },
+  { id: 'bj', name: '只看北京' },
+  { id: 'local', name: '只看当地' },
+];
+function timeShow() { return localStorage.getItem('fy.timeshow') || 'both'; }
+// 当地与北京同一时区（多数大陆用户）就不重复写两遍
+const LOCAL_IS_BJ = -new Date().getTimezoneOffset() === 480;
+const hm = (d, tz) => d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false, ...(tz ? { timeZone: tz } : {}) });
+/** 一个时刻按偏好写成「北京 13:10（您当地 00:10）」之类 */
+function fmtWhen(ms) {
+  const d = new Date(ms);
+  const bj = hm(d, 'Asia/Shanghai');
+  const loc = hm(d);
+  const m = timeShow();
+  if (LOCAL_IS_BJ || m === 'bj') return `北京 ${bj}`;
+  if (m === 'local') return `当地 ${loc}`;
+  return `北京 ${bj}（您当地 ${loc}）`;
 }
 
 /* ================= 简繁转换 =================
@@ -349,7 +413,7 @@ async function setZhTrad(on) {
 
 function setSeg(s) { document.body.dataset.seg = s; }
 
-const LIB_ROUTES = /^#(wenku|wkseries\/|read\/|qa\/|wenda)/;
+const LIB_ROUTES = /^#(wenku|wkseries\/|read\/|qa\/|wenda|wc)/;
 let routeSeq = 0;
 
 async function route() {
@@ -374,13 +438,15 @@ async function route() {
     const [sid, epn] = h.slice(8).split('/');   // 可带集号深链：#series/<id>/<第n集>
     openSeries(sid, epn ? Number(epn) : null);
   }
-  else if (h.startsWith('#live')) { view = 'live'; tab = 'ting'; setSeg('ting'); }
-  else if (h.startsWith('#schedule')) { view = 'schedule'; tab = 'ting'; setSeg('ting'); renderSchedule(); }
+  else if (h.startsWith('#live')) { view = 'live'; tab = 'ting'; setSeg('live'); }
+  else if (h.startsWith('#schedule')) { view = 'schedule'; tab = 'ting'; setSeg('live'); renderSchedule(); }
   else if (h.startsWith('#wkseries/')) { view = 'wenku'; tab = 'wenku'; openWkSeries(h.slice(10)); }
-  else if (h.startsWith('#wenku')) { view = 'wenku'; tab = 'wenku'; $('#wkSeries').hidden = true; $('#wkHome').hidden = false; renderWkResume(); }
+  else if (h.startsWith('#wcbook/')) { view = 'wenku'; tab = 'wenku'; openWcBook(h.slice(8)); }
+  else if (h.startsWith('#wenku')) { view = 'wenku'; tab = 'wenku'; showWkPane('wkHome'); renderWkResume(); renderWcShelf(); }
   else if (h.startsWith('#read/')) { view = 'reader'; openChapter(h.slice(6)); tab = reader.backHash === '#wenda' ? 'wenda' : 'wenku'; }
+  else if (h.startsWith('#wc/')) { view = 'reader'; openWcArticle(h.slice(4)); tab = reader.backHash === '#wenda' ? 'wenda' : 'wenku'; }
   else if (h.startsWith('#qa/')) { view = 'reader'; openQa(Number(h.slice(4))); tab = 'wenda'; }
-  else if (h.startsWith('#count')) { view = 'count'; tab = 'wode'; renderCount(); }
+  else if (h.startsWith('#count')) { view = 'count'; tab = 'nianfo'; renderCount(); }
   else if (h.startsWith('#wode') || h.startsWith('#nianfo')) { view = 'wode'; tab = 'wode'; renderWode(); }
   else if (h.startsWith('#wenda')) { view = 'wenda'; tab = 'wenda'; }
   // 计数器页：刷新工具态并按需申请屏幕常亮；离开则释放
@@ -448,14 +514,12 @@ function tick() {
   const dateStr =
     `${p.y}年${p.mo}月${p.d}日 · 周${WEEK[p.day]} · 北京时间 ${String(p.h).padStart(2, '0')}:${String(p.mi).padStart(2, '0')}`;
   $('#nowDate').textContent = dateStr;
-  $('#homeDate').textContent = dateStr;
+  renderGreeting(p);
 
-  // 外观：默认纸墨固定档；用户选择 auto（四时流转）时才随直播时段昼夜走
+  // 外观：用户选 auto（四时流转）时随直播时段昼夜走；九色鹿随系统深浅
   const pref = themePref();
-  const theme = pref === 'auto' ? item.block.theme : pref;
-  document.body.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', themeMetaColor(theme));
+  const theme = resolveTheme(pref, item.block.theme);
+  if (document.body.dataset.theme !== theme) setThemeAttr(theme);
 
   if (!liveItem || liveItem.start !== item.start) {
     liveItem = item;
@@ -469,7 +533,8 @@ function tick() {
   $('#lsEp').textContent = item.ep.title;
   $('#hlSeries').textContent = item.ep.seriesTitle;
   $('#hlEp').textContent = item.ep.title;
-  $('#hlBlock').textContent = item.block.name;   // 首页正在播出卡多一层时段（子夜讲堂/晨诵…）
+  // 首页正在播出：时段 + 本集开讲时刻（北京与您当地，A9）
+  $('#hlBlock').textContent = `${item.block.name} · ${fmtWhen(nowMs() - offset * 1000)}`;
 
   const pct = `${Math.min(100, (offset / item.ep.dur) * 100)}%`;
   $('#liveFill').style.width = pct;
@@ -510,7 +575,18 @@ function tick() {
     } else {
       const leftMin = Math.ceil((sleepT.deadline - Date.now()) / 60000);
       $('#sleepVal').textContent = `${leftMin}分`;
+      $('#sleepVal2').textContent = `还剩 ${leftMin} 分`;
       $('#liveSleepVal').textContent = String(leftMin);   // 工具行角标只放数字
+    }
+  }
+
+  // 本月听经时长：点播在放就逐秒累计，每 30 秒落一次盘（我的页「本月听经」）
+  if (mode === 'od' && !audio.paused && od?.progress) {
+    listenAcc++;
+    if (listenAcc >= 30) {
+      const k = listenMonthKey();
+      setLS(k, String((Number(localStorage.getItem(k)) || 0) + listenAcc), true);
+      listenAcc = 0;
     }
   }
 
@@ -540,128 +616,154 @@ function tick() {
   pushNativeMedia();
 }
 
-/* ================= 首页：今日案头 ================= */
+/* ================= 首页（2026-12 改版） =================
+   问候与日期 → 插画 → 直播一行 → 三色入口（听经 / 念佛 / 阅读，各带进度）→ 今日一句 → 接着听。
+   莲宝下载、选佛谱移到「我的 → 别院」，佛号只在「听经 → 佛号」（A7）。 */
 
-function listenCardHtml(label) {
-  // 续听卡（首页/我的共用）：读 fy.last
+function lastListen() {
   let last = null;
   try { last = JSON.parse(localStorage.getItem('fy.last')); } catch { /* 忽略 */ }
-  if (!last) return '';
+  if (!last) return null;
   const s = catalog.series.find((x) => x.id === last.sid);
   const ep = s?.episodes[last.idx];
-  if (!ep) return '';
-  const saved = getProgress(ep.key);
+  return ep ? { s, ep, idx: last.idx, saved: getProgress(ep.key) } : null;
+}
+
+/** 最后读的一篇：讲记（sid/n）或文钞（wc:<id>） */
+function lastRead() {
+  const spec = localStorage.getItem('fy.lastRead');
+  if (!spec) return null;
+  if (spec.startsWith('wc:')) {
+    const id = spec.slice(3);
+    const t = localStorage.getItem('fy.wcTitle.' + id) || '';
+    return { hash: `#wc/${id}`, title: t || '印光大师文钞', series: '印光大师文钞', path: 'wc/' + id };
+  }
+  if (!library) return null;
+  const [sid, nStr] = spec.split('/');
+  const s = library.series.find((x) => x.id === sid);
+  const c = s?.chapters.find((x) => x.n === Number(nStr));
+  return c ? { hash: `#read/${spec}`, title: c.title, series: s.title, path: c.path } : null;
+}
+
+function listenCardHtml(label) {
+  // 续听卡（足迹弹层用）：读 fy.last
+  const L = lastListen();
+  if (!L) return '';
   return `<button class="home-card" data-resume-listen>
     <span class="hc-label">${label}</span>
-    <span class="hc-main"><strong>${esc(s.title)}</strong><em>${esc(ep.title)}${saved ? ' · 续 ' + fmtMMSS(saved) : ''}</em></span>
+    <span class="hc-main"><strong>${esc(L.s.title)}</strong><em>${esc(L.ep.title)}${L.saved ? ' · 续 ' + fmtMMSS(L.saved) : ''}</em></span>
     <span class="hc-go">播放 ›</span></button>`;
 }
 
 function readCardHtml(label) {
-  // 续读卡（首页文库/我的共用）：读 fy.lastRead
-  if (!library) return '';   // 文库数据未就绪（ensureLibrary 完成后会重绘）
-  const spec = localStorage.getItem('fy.lastRead');
-  if (!spec) return '';
-  const [sid, nStr] = spec.split('/');
-  const s = library.series.find((x) => x.id === sid);
-  const c = s?.chapters.find((x) => x.n === Number(nStr));
-  if (!c) return '';
-  return `<a class="home-card" href="#read/${spec}">
+  // 续读卡（文库页头 / 足迹弹层）：读 fy.lastRead
+  const R = lastRead();
+  if (!R) return '';
+  const pr = readProg(R.path);
+  return `<a class="home-card" href="${R.hash}">
     <span class="hc-label">${label}</span>
-    <span class="hc-main"><strong>${esc(c.title)}</strong><em>《${esc(s.title)}》</em></span>
+    <span class="hc-main"><strong>${esc(R.title)}</strong><em>《${esc(R.series)}》${pr?.pct ? ` · 读到 ${Math.round(pr.pct * 100)}%` : ''}</em></span>
     <span class="hc-go">续读 ›</span></a>`;
 }
 
-// 首页四门（发现枢纽）：图标一律 24 格线描，朱砂点睛；副题让位于内容，只留门名
-const HOME_DOORS = [
-  { href: '#ting', name: '听经',
-    icon: '<circle cx="12" cy="12" r="8.6"/><path d="M10.2 8.9v6.2l5.3-3.1z" fill="currentColor" stroke="none"/>' },
-  { href: '#shu', name: '有声书',
-    icon: '<path d="M12 6c-1.8-1.4-4.2-1.8-7-1.6v13.2c2.8-.2 5.2.2 7 1.6 1.8-1.4 4.2-1.8 7-1.6V4.4c-2.8-.2-5.2.2-7 1.6z"/><path d="M12 6v13.2"/>' },
-  { href: '#count', name: '念佛',
-    icon: '<path d="M12 4.5c2.2 3 2.2 6.7 0 9.7-2.2-3-2.2-6.7 0-9.7z"/><path d="M6.2 8c2.8.9 4.6 3.1 4.8 6.4-3-.6-4.8-3-4.8-6.4zM17.8 8c-2.8.9-4.6 3.1-4.8 6.4 3-.6 4.8-3 4.8-6.4z"/><path d="M4.5 15c2.3 3 12.7 3 15 0-1.6 4.2-13.4 4.2-15 0z"/>' },
-  { href: '#wenku', name: '阅读',
-    icon: '<rect x="5" y="4" width="14" height="16" rx="2.2"/><path d="M8.6 4v16"/><path d="M11.6 9.2h4.6M11.6 13h4.6"/>' },
+// 今日一句：按北京日期确定性取一句（天下同句）。每句都在站内讲记或文钞原文里逐字核对过，
+// href 指到出处那一篇，点开即读原文。
+const TODAY_LINES = [
+  ['语虽拙朴，义本佛经，若肯依行，其利无穷。', '印光大师《一函遍复》', '#read/s16/1'],
+  ['净土法门，三根普被，利钝全收。', '印光大师《一函遍复》', '#read/s16/1'],
+  ['至诚恳切，常念南无阿弥陀佛，时时刻刻，无令暂忘。', '印光大师《一函遍复》', '#read/s16/1'],
+  ['心不外驰，妄想渐息，佛念渐纯，功德最大。', '印光大师《一函遍复》', '#read/s16/1'],
+  ['敦伦尽分，闲邪存诚，诸恶莫作，众善奉行。', '印光大师《复蔡契诚居士书三》', '#wc/jx-002'],
+  ['真为生死，发菩提心，以深信愿，持佛名号。', '彻悟禅师', '#read/s15/1'],
+  ['都摄六根，净念相继。', '《大势至菩萨念佛圆通章》', '#read/s03/1'],
+  ['但得见弥陀，何愁不开悟。', '永明延寿大师', '#read/s33/1'],
 ];
-
-// 首页 · 别院（同源分站）：选佛谱自成一方星夜天地，与主站的宣纸案头相照。
-// 独立站点故新窗打开，右上角 ↗ 明示外链；卡面一眼交代「是什么·怎么行·有多大」，
-// 不叫新访者对着「十法界 · 须弥山世界」六字猜谜。
-// 须弥山徽记依经作束腰形：顶为天宫，日月半山而转，山根四面香水海。
-function branchHtml() {
-  return `<section class="home-branch">
-    <div class="fh-head"><span class="fh-title">别院</span></div>
-    <a class="xf-card" href="https://game.foyue.org/" target="_blank" rel="noopener"
-       aria-label="选佛谱 · 十法界须弥山世界，另开新窗">
-      <span class="xf-sky" aria-hidden="true"></span>
-      <span class="xf-stars" aria-hidden="true"></span>
-      <span class="xf-out" aria-hidden="true">↗</span>
-      <span class="xf-emblem" aria-hidden="true">
-        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="24" cy="6.4" r="1.3" fill="currentColor" stroke="none"/>
-          <path d="M24 9.4V7.7"/>
-          <path d="M18.6 12V9.4h10.8V12" opacity="0.9"/>
-          <path d="M13.6 12h20.8"/>
-          <path d="M13.6 12c1.7 5.6 4.6 9.8 6.6 13-1.8 4.6-5.6 8.8-10 12h27.6c-4.4-3.2-8.2-7.4-10-12 2-3.2 4.9-7.4 6.6-13"/>
-          <circle cx="6.8" cy="24.6" r="2" fill="currentColor" stroke="none" opacity="0.92"/>
-          <circle cx="41.2" cy="24.6" r="2" stroke-width="1.3" opacity="0.78"/>
-          <path d="M8.2 38.8c2.6 1.7 5.3 1.7 7.9 0s5.3-1.7 7.9 0 5.3 1.7 7.9 0 5.3-1.7 7.9 0" opacity="0.6"/>
-          <path d="M11.6 42.6c2.2 1.5 4.4 1.5 6.6 0s4.4-1.5 6.6 0 4.4 1.5 6.6 0" opacity="0.38"/>
-        </svg>
-      </span>
-      <span class="xf-main">
-        <span class="xf-tag">十法界 · 须弥山世界</span>
-        <strong>选佛谱</strong>
-        <em>掷占察轮行棋，自初发心直到成佛</em>
-        <span class="xf-facts"><i>十五门</i><i>二百二十位</i><i>四人同行</i></span>
-      </span>
-      <span class="xf-go">入 谱 ›</span>
-    </a>
-  </section>`;
+function todayLine() {
+  const p = bjParts(nowMs());
+  let h = 0;
+  for (const ch of `${p.y}-${p.mo}-${p.d}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return TODAY_LINES[h % TODAY_LINES.length];
 }
 
-// 首页佛号：七首东林佛号全数陈列，点一首即进全屏播放器循环恭听
-function fohaoHomeHtml() {
-  const s = catalog.series.find((x) => x.id === 'fohao');
-  if (!s || !s.episodes.length) return '';
-  const cells = s.episodes.map((ep, i) =>
-    `<button class="fh-chip" data-fh-idx="${i}">
-      <span class="fh-play" aria-hidden="true">
-        <svg class="fh-ic-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>
-        <span class="fh-eq"><i></i><i></i><i></i></span>
-      </span>
-      <span class="fh-txt"><strong>${esc(ep.title)}</strong><em>${fmtDur(ep.dur)}</em></span>
-    </button>`).join('');
-  return `<section class="home-fohao" data-fohao-home="${s.id}">
-    <div class="fh-head">
-      <span class="fh-title">佛号</span>
-      <a class="fh-all" href="#fohao">经咒 ›</a>
-    </div>
-    <div class="fh-grid">${cells}</div>
-  </section>`;
+// 首页问候：早安 / 午安 / 晚安 + 今天是几月几日 + 农历与星期（农历用浏览器自带的历法，不另带一张表）
+const CN_NUM = '零一二三四五六七八九';
+const cnN = (n) => n <= 10 ? (n === 10 ? '十' : CN_NUM[n]) : n < 20 ? '十' + CN_NUM[n % 10] : CN_NUM[Math.floor(n / 10)] + '十' + (n % 10 ? CN_NUM[n % 10] : '');
+const cnDayName = (d) => d <= 10 ? '初' + cnN(d) : d < 20 ? cnN(d) : d === 20 ? '二十' : d < 30 ? '廿' + CN_NUM[d - 20] : '三十';
+let greetKey = '';
+function renderGreeting(p) {
+  const key = `${p.y}${p.mo}${p.d}${p.h}`;
+  if (key === greetKey) return;
+  greetKey = key;
+  const hi = p.h < 5 ? '夜深了' : p.h < 11 ? '早安' : p.h < 13 ? '午安' : p.h < 18 ? '下午好' : '晚上好';
+  $('#homeHi').textContent = hi;
+  $('#homeDate').textContent = `今天是${cnN(p.mo)}月${cnDayName(p.d)}日`;
+  let lunar = '';
+  try {
+    const parts = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'long', day: 'numeric' })
+      .formatToParts(new Date(nowMs()));
+    const yn = parts.find((x) => x.type === 'yearName')?.value || '';
+    const mo = parts.find((x) => x.type === 'month')?.value || '';
+    const dd = Number(parts.find((x) => x.type === 'day')?.value);
+    if (yn && mo && dd) lunar = `${yn}年${mo}${cnDayName(dd)} · `;
+  } catch { /* 老内核不认农历就只写星期 */ }
+  $('#homeLunar').textContent = `${lunar}星期${WEEK[p.day]}`;
 }
+
+const TILE_IC = {
+  listen: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.5"/>',
+  beads: '<circle cx="12" cy="3.8" r="1.9"/><circle cx="17.6" cy="6" r="1.9"/><circle cx="19.8" cy="11.4" r="1.9"/><circle cx="17.6" cy="16.8" r="1.9"/><circle cx="6.4" cy="16.8" r="1.9"/><circle cx="4.2" cy="11.4" r="1.9"/><circle cx="6.4" cy="6" r="1.9"/><circle cx="12" cy="19.2" r="2.3"/>',
+  scroll: '<path d="M5 4.5h14M5 19.5h14"/><rect x="6.5" y="4.5" width="11" height="15" rx="1"/><path d="M9.5 9h5M9.5 12h5M9.5 15h3"/>',
+};
+const tileSvg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TILE_IC[k]}</svg>`;
 
 function buildHome() {
-  // 首页信息秩序（今日案头）：正在播出（在 HTML 里，常驻首屏）
-  // → 个人续接（续听 / 续读）→ 四门导航 → 别院 → 佛号速取
-  // 续听、续读只在有足迹时出现；新访者看到的是「直播 + 四门 + 别院 + 佛号」的干净案头
-  let html = listenCardHtml('继续收听') + readCardHtml('继续阅读');
+  const L = lastListen();
+  const R = lastRead();
+  const today = loadNjSafe();
+  const rp = R ? readProg(R.path) : null;
+  const tiles = [
+    { href: '#ting', cls: 't-green', ic: 'listen', name: '听经', sub: L ? `听到${L.ep.title.replace(/^第0*/, '第')}` : '讲经 · 有声书' },
+    { href: '#count', cls: 't-red', ic: 'beads', name: '念佛', sub: `今日 ${today} 声` },
+    { href: '#wenku', cls: 't-blue', ic: 'scroll', name: '阅读', sub: rp?.pct ? `读到 ${Math.round(rp.pct * 100)}%` : '文钞 · 讲记' },
+  ];
+  $('#homeTiles').innerHTML = tiles.map((t) =>
+    `<a class="tile ${t.cls}" href="${t.href}"><span class="tile-ic">${tileSvg(t.ic)}</span><strong>${t.name}</strong><em>${esc(t.sub)}</em></a>`).join('');
 
-  // 四门一行（听经 / 有声书 / 念佛 / 阅读）——只占一行，把首屏让给内容
-  html += '<nav class="home-doors" aria-label="板块入口">' + HOME_DOORS.map((d) =>
-    `<a class="door" href="${d.href}">
-      <span class="door-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d.icon}</svg></span>
-      <span class="door-t">${d.name}</span></a>`).join('') + '</nav>';
+  const [line, from, href] = todayLine();
+  $('#todayLine').innerHTML = `<figcaption>今日一句</figcaption><blockquote>${esc(line)}</blockquote><a class="tl-src" href="${href}">${esc(from)}<span aria-hidden="true"> ›</span></a>`;
 
-  // 别院（选佛谱，独立站点）
-  html += branchHtml();
+  // 接着听（主按钮）/ 接着读（次按钮）：有足迹才出现；新访客给一个「开始听经」
+  let html = '';
+  if (L) html += `<button class="btn-primary" data-resume-listen>接着听 · ${esc(L.s.title.replace(/[《》]/g, ''))} ${esc(L.ep.title)}</button>`;
+  if (R) html += `<a class="btn-secondary" href="${R.hash}">接着读 · ${esc(R.title)}</a>`;
+  if (!L && !R) html += '<a class="btn-primary" href="#ting">开始听经</a>';
 
-  // 佛号速取（极简两列，随手起一炉佛号循环恭听）
-  html += fohaoHomeHtml();
-
+  // 宽屏（≥1024）三卡：接着听 / 接着读 / 今日念佛（手机上由三色入口与按钮承担，CSS 收起）
+  const goal = nj.goal || 108;
+  html += `<div class="home-wide">
+    <div class="hw-card">
+      <p class="hw-label">接着听</p>
+      ${L ? `<strong>${esc(L.s.title)}</strong><em>${esc(L.ep.title)}${L.saved ? ` · 听到 ${fmtMMSS(L.saved)} / ${fmtMMSS(L.ep.dur)}` : ''}</em>
+      <span class="hw-bar"><i style="width:${Math.min(100, (L.saved / L.ep.dur) * 100) || 0}%"></i></span>
+      <button class="hw-play" data-resume-listen aria-label="接着听"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></button>`
+      : '<strong>还没有在听的</strong><em>到「听经」挑一部开始</em><a class="hw-link" href="#ting">去听经 ›</a>'}
+    </div>
+    <div class="hw-card">
+      <p class="hw-label">接着读${R ? `<a class="hw-link" href="${R.hash}">续读 ›</a>` : ''}</p>
+      ${R ? `<strong>${esc(R.title)}</strong><em>《${esc(R.series)}》${rp?.pct ? ` · 读到 ${Math.round(rp.pct * 100)}%` : ''}</em>
+      <span class="hw-bar hw-blue"><i style="width:${Math.round((rp?.pct || 0) * 100)}%"></i></span>`
+      : '<strong>还没有在读的</strong><em>文钞与讲记都在「阅读」</em><a class="hw-link" href="#wenku">去阅读 ›</a>'}
+    </div>
+    <div class="hw-card">
+      <p class="hw-label">今日念佛</p>
+      <strong class="hw-num">${today}<small> / 定课 ${goal} 声</small></strong>
+      <em>已连续 ${njStreak()} 日</em>
+      <a class="btn-primary hw-go" href="#count">去念佛</a>
+    </div>
+  </div>`;
   $('#homeCards').innerHTML = html;
-  markFohaoHome();   // 若正循环恭听某首佛号，重绘后同步高亮
 }
+function loadNjSafe() { try { return njDayTotal(bjDateKey()); } catch { return 0; } }
 
 /* ================= 播放底层 ================= */
 
@@ -861,6 +963,8 @@ function setSleep(min) {
   badge.textContent = min > 0 ? String(min) : '';
   badge.hidden = min <= 0;
   $('#btnSleep').classList.toggle('on', min > 0);
+  const s2 = $('#sleepVal2');
+  if (s2) { s2.textContent = min > 0 ? `定时 ${min}分` : '定时'; $('#btnSleep2').classList.toggle('on', min > 0); }
   $('#btnLiveSleep').classList.toggle('on', min > 0);
 }
 
@@ -898,7 +1002,7 @@ function renderLive(item, next) {
   $('#liveSeries').textContent = item.ep.seriesTitle;
   $('#liveEp').textContent = item.ep.title + (item.filler ? ' · 间奏' : '');
   $('#nextList').innerHTML = next.map((x) =>
-    `<li><time>${fmtClock(x.start)}</time><span>${esc(x.ep.seriesTitle)} ${esc(x.ep.title)}${x.filler ? '<span class="tag">间奏</span>' : ''}</span></li>`
+    `<li><time>${clockHtml(x.start)}</time><span>${esc(x.ep.seriesTitle)} ${esc(x.ep.title)}${x.filler ? '<span class="tag">间奏</span>' : ''}</span></li>`
   ).join('');
   if (mode === 'live') updateMediaSession(item.ep, '直播');
   if (document.body.dataset.view === 'live') refreshLiveLike();   // 换节目即刷新随喜态
@@ -1030,8 +1134,9 @@ function startOd() {
   $('#plEp').textContent = ep.title;
   $('#plTag').textContent = od.loop ? '佛号' : SHU_CATS.includes(od.cat) ? '有声书' : '听经台';
   $('#miniDur').textContent = fmtMMSS(ep.dur);
-  $('#rateVal').textContent = `${currentRate()}×`;
-  $('#btnRate').hidden = !!od.loop;   // 佛号不变速
+  $('#rateVal').textContent = rateLabel(currentRate());
+  $('#btnRate').disabled = !!od.loop;   // 佛号不变速
+  updateScriptBtn();
   $('#btnPrevEp').disabled = od.idx <= 0;
   $('#btnNextEp').disabled = od.idx >= od.list.length - 1;
   updateFav();
@@ -1046,7 +1151,21 @@ function startOd() {
   }
 }
 
-function currentRate() { return Number(localStorage.getItem('fy.rate') || '1'); }
+function currentRate() {
+  const r = Number(localStorage.getItem('fy.rate') || '1');
+  return RATES.includes(r) ? r : 1;   // 旧版存过 1.75× / 2×，这一版不再提供，回到原速
+}
+const rateLabel = (r) => `${Math.round(r * 100) % 10 ? r.toFixed(2) : r.toFixed(1)}×`;
+
+/* 讲记互通（A6）：这一集有文字稿就点亮「看文稿」 */
+function updateScriptBtn() {
+  const b = $('#btnScript');
+  if (!b) return;
+  const spec = (mode === 'od' && od) ? textOf(od.seriesId, od.idx) : null;
+  b.disabled = !spec;
+  b.dataset.spec = spec || '';
+  b.title = spec ? '' : '这一集还没有对应的文字稿';
+}
 function getProgress(key) { const v = localStorage.getItem('fy.p.' + key); return v ? Number(v) : 0; }
 
 function saveProgress() {
@@ -1056,8 +1175,10 @@ function saveProgress() {
     setLS('fy.p.' + ep.key, String(Math.floor(audio.currentTime)), true);
   } else if (audio.currentTime >= ep.dur - 30) {
     delLS('fy.p.' + ep.key);
+    setLS('fy.done.' + ep.key, '1', true);   // 听完了：集列表标「已听完」
   }
 }
+const isDone = (ep) => !!localStorage.getItem('fy.done.' + ep.key);
 
 /* 收藏（当前点播集，仅存本机；清单见「我的」页） */
 function favKey() { return (mode === 'od' && od) ? 'fy.fav.' + od.list[od.idx].key : null; }
@@ -1099,9 +1220,9 @@ function favsHtml() {
     : '';
   html += bks.length
     ? '<p class="sheet-cat">阅读</p><ol class="ep-list fav-list">' + bks.map(({ spec, s, c }) =>
-      `<li data-bkr="${spec}">
+      `<li data-bkr="${spec.startsWith('wc:') ? 'wc/' + spec.slice(3) : spec}">
         <span class="t">${esc(c.title)}<small>《${esc(s.title)}》</small></span>
-        ${chapProgLabel(c)}
+        ${spec.startsWith('wc:') ? progLabelOf(c.path) : chapProgLabel(c)}
         <button class="fav-del" data-unbk="${spec}" aria-label="移除收藏">✕</button></li>`).join('') + '</ol>'
     : '';
   return html;
@@ -1109,7 +1230,19 @@ function favsHtml() {
 
 /* ================= 节目单 ================= */
 
+// 电台秒数 → 时刻：按「时间显示」偏好写北京、当地或两者
+const stMs = (t) => EPOCH_UTC_MS + t * 1000;
+function clockHtml(t) {
+  const m = timeShow();
+  if (LOCAL_IS_BJ || m === 'bj') return fmtClock(t);
+  const loc = hm(new Date(stMs(t)));
+  return m === 'local' ? loc : `${fmtClock(t)}<small>当地 ${loc}</small>`;
+}
+
 function renderSchedule() {
+  const m = timeShow();
+  $('#schedNote').textContent = (LOCAL_IS_BJ || m === 'bj' ? '时间均为北京时间' : m === 'local' ? '时间均为您当地时间' : '左为北京时间，下为您当地时间')
+    + ' · 长课不中断，时段起止略有浮动';
   const t = stationNow();
   const today = Math.floor(t / 86400);
   const items = station.dayItems(today + schedDay);
@@ -1128,7 +1261,7 @@ function renderSchedule() {
     }
     const isNow = liveItem && it.start === liveItem.start && schedDay === 0;
     html += `<div class="sched-item${it.filler ? ' filler' : ''}${isNow ? ' now' : ''}">
-      <time>${straddle ? '接昨日' : fmtClock(it.start)}</time>
+      <time>${straddle ? '接昨日' : clockHtml(it.start)}</time>
       <span class="t">${esc(it.ep.seriesTitle)} ${esc(it.ep.title)}${it.filler ? '<span class="tag">间奏</span>' : ''}</span>
       ${isNow ? '<span class="live-dot"></span>' : ''}</div>`;
   }
@@ -1155,19 +1288,24 @@ function seriesResume(s) {
 }
 
 function seriesGroupsHtml(cats) {
+  // 单栏大列表（2026-12 改版）：每部一行，右侧写「听到第几讲 / 已听完 / 直播中」
+  const liveSid = liveItem?.ep?.seriesId;
   let html = '';
   for (const cat of cats) {
     const list = catalog.series.filter((s) => s.cat === cat);
     if (!list.length) continue;
-    html += `<div class="lib-cat"><h3>${cat}</h3><div class="lib-grid">`;
+    html += `<div class="lib-cat"><h3>${cat}</h3><ol class="flower-list series-list">`;
     for (const s of list) {
       const r = seriesResume(s);
-      html += `<a class="series-card" href="/series/${encodeURIComponent(s.id)}" data-series="${s.id}">
-        <strong>${esc(s.title)}</strong>
-        <span>${s.count} 集 · ${fmtDur(s.totalDur)}</span>
-        ${r ? `<span class="sc-resume">听至 第${r.idx + 1}集${r.saved ? ' · 续 ' + fmtMMSS(r.saved) : ''}</span>` : ''}</a>`;
+      const allDone = s.episodes.length && s.episodes.every(isDone);
+      const tag = s.id === liveSid ? '<span class="st st-live">直播中</span>'
+        : allDone ? '<span class="st">已听完</span>'
+        : r ? `<span class="st st-on">听到第${r.idx + 1}${s.cat === '讲经' || s.cat === '讲座' ? '讲' : '集'}</span>` : '';
+      html += `<li><a class="series-card" href="/series/${encodeURIComponent(s.id)}" data-series="${s.id}">
+        <span class="t"><strong>${esc(s.title)}</strong><small>${s.count} ${s.cat === '讲经' ? '讲' : '集'} · ${fmtDur(s.totalDur)}</small></span>
+        ${tag}<span class="go" aria-hidden="true">›</span></a></li>`;
     }
-    html += '</div></div>';
+    html += '</ol></div>';
   }
   return html;
 }
@@ -1223,22 +1361,23 @@ function openSeries(id, epn = null) {
   $('#seriesIntro').hidden = !intro;
   $('#epList').innerHTML = s.episodes.map((ep, i) => {
     const saved = getProgress(ep.key);
-    return `<li data-idx="${i}">
-      <span class="n">${i + 1}</span>
-      <span class="t">${esc(ep.title)}</span>
-      ${saved ? `<span class="resume">续 ${fmtMMSS(saved)}</span>` : ''}
-      <span class="d">${fmtDur(ep.dur)}</span></li>`;
+    const done = isDone(ep) && !saved;
+    const st = done ? 'done' : saved ? 'part' : 'todo';
+    const hasText = textOf(s.id, i);
+    return `<li data-idx="${i}" data-st="${st}">
+      <span class="ep-mark" aria-hidden="true"></span>
+      <span class="t">${esc(ep.title)}${hasText ? '<small class="has-text">有文稿</small>' : ''}</span>
+      ${saved ? `<span class="resume">听到 ${fmtMMSS(saved)}</span><span class="ep-bar" aria-hidden="true"><i style="width:${Math.min(100, saved / ep.dur * 100)}%"></i></span>` : done ? '<span class="d">已听完</span>' : `<span class="d">${fmtDur(ep.dur)}</span>`}</li>`;
   }).join('');
   $('#epList').dataset.series = id;
-  // 续播条：正在播放本系列时不显示（列表已高亮），否则给一键续听
+  applyEpFilter();
+  // 接着听（主按钮）+ 从头播放（次按钮）
   const r = seriesResume(s);
-  const playingThis = mode === 'od' && od && od.seriesId === id;
-  $('#seriesResume').innerHTML = (r && !playingThis)
-    ? `<button class="home-card" data-resume="${r.idx}">
-        <span class="hc-label">继续收听</span>
-        <span class="hc-main"><strong>${esc(s.episodes[r.idx].title)}</strong><em>${r.saved ? '续 ' + fmtMMSS(r.saved) : '第 ' + (r.idx + 1) + ' 集'}</em></span>
-        <span class="hc-go">播放 ›</span></button>`
-    : '';
+  const unit = s.cat === '讲经' || s.cat === '讲座' ? '讲' : '集';
+  $('#seriesResume').innerHTML = s.cat === '课诵'
+    ? '<button class="btn-primary" data-resume="0">循环恭听</button>'
+    : (r ? `<button class="btn-primary" data-resume="${r.idx}">接着听 第${r.idx + 1}${unit}${r.saved ? ` · 从 ${fmtMMSS(r.saved)}` : ''}</button>` : '')
+      + `<button class="${r ? 'btn-secondary' : 'btn-primary'}" data-resume="0" data-from-start>从头播放</button>`;
   markPlayingRow();
   // 分享深链带集号：滚动定位并闪烁提示该集（setTimeout 不依赖渲染帧，后台标签也能触发）
   if (epn && s.episodes[epn - 1]) {
@@ -1251,6 +1390,18 @@ function openSeries(id, epn = null) {
       }, 30);
     }
   }
+}
+
+let epFilter = 'all';
+function applyEpFilter() {
+  document.querySelectorAll('#epFilter [data-epf]').forEach((b) => {
+    b.classList.toggle('on', b.dataset.epf === epFilter);
+    b.setAttribute('aria-selected', String(b.dataset.epf === epFilter));
+  });
+  document.querySelectorAll('#epList li').forEach((li) => {
+    const st = li.dataset.st;
+    li.hidden = epFilter === 'done' ? st !== 'done' : epFilter === 'todo' ? st === 'done' : false;
+  });
 }
 
 function markPlayingRow() {
@@ -1297,17 +1448,111 @@ function plsMark() {
 function buildWenku() {
   $('#wkSeriesCount').textContent = library.seriesCount;
   $('#wkChapterCount').textContent = library.chapterCount;
-  $('#wkGrid').innerHTML = library.series.map((s) =>
-    `<a class="series-card" href="/wkseries/${encodeURIComponent(s.id)}" data-wk="${s.id}">
-      <strong>${esc(s.title)}</strong>
-      <span>${s.count} 篇</span></a>`
-  ).join('');
+  // 大安法师文库：单栏小花列表，有录音的标「可听本讲音频」（A6）
+  $('#wkGrid').innerHTML = '<ol class="flower-list">' + library.series.map((s) => {
+    const na = audioCountIn(s.id);
+    return `<li><a class="series-card" href="/wkseries/${encodeURIComponent(s.id)}" data-wk="${s.id}">
+      <span class="t"><strong>${esc(s.title)}</strong><small>${s.count} 篇${na ? ' · 可听本讲音频' : ''}</small></span>
+      <span class="go" aria-hidden="true">›</span></a></li>`;
+  }).join('') + '</ol>';
   renderWkResume();
 }
 
+function showWkPane(id) {
+  for (const k of ['wkHome', 'wkSeries', 'wcBook']) $('#' + k).hidden = k !== id;
+}
+
 function renderWkResume() {
-  // 继续阅读条（最后读的一篇）
-  $('#wkResume').innerHTML = readCardHtml('继续阅读');
+  // 接着读（最后读的一篇：讲记或文钞）
+  $('#wkResume').innerHTML = readCardHtml('接着读');
+}
+
+/* —— 印光大师文钞（A2）：目录与正文经 /wc/data/ 同源转取，见 wenchao.js —— */
+let wcShelfDone = false;
+function renderWcShelf() {
+  if (wcShelfDone) return;
+  WC.loadBooks().then((books) => {
+    wcShelfDone = true;
+    const total = books.reduce((n, b) => n + WC.bookCount(b), 0);
+    $('#wcMeta').textContent = `文白对照 · ${books.length} 部 ${total} 篇`;
+    $('#wcBooks').innerHTML = books.map((b) =>
+      `<li><a class="series-card" href="#wcbook/${b.id}">
+        <span class="t"><strong>${esc(b.name)}</strong><small>${esc(b.group)} · ${WC.bookCount(b)} 篇</small></span>
+        <span class="go" aria-hidden="true">›</span></a></li>`).join('');
+  }).catch(() => {
+    $('#wcBooks').innerHTML = `<li class="fl-err">文钞目录暂时没取到。<button data-wc-retry>再试一次</button>
+      <a href="https://wenchao.foyue.org/" target="_blank" rel="noopener">去文钞站读 ↗</a></li>`;
+  });
+}
+
+async function openWcBook(bid) {
+  showWkPane('wcBook');
+  $('#wcBookName').textContent = '';
+  $('#wcBookBody').innerHTML = '<p class="reader-loading">目录载入中 …</p>';
+  let books;
+  try { books = await WC.loadBooks(); } catch {
+    $('#wcBookBody').innerHTML = '<p class="reader-loading">文钞目录暂时没取到，请稍后再试</p>';
+    return;
+  }
+  const b = books.find((x) => x.id === bid);
+  if (!b) { location.hash = '#wenku'; return; }
+  $('#wcBookName').textContent = b.name;
+  $('#wcBookMeta').textContent = `${b.group} · ${WC.bookCount(b)} 篇 · 原文与白话对照`;
+  $('#wcBookBody').innerHTML = WC.bookHtml(b, progLabelOf);
+}
+
+/** 篇目尾注（文钞用；讲记的 chapProgLabel 多一个预计分钟） */
+function progLabelOf(path) {
+  const pr = readProg(path);
+  if (pr && pr.pct >= 0.98) return '<span class="d rd-done">已读 ✓</span>';
+  if (pr && pr.pct > 0.02) return `<span class="d rd-part">读到 ${Math.round(pr.pct * 100)}%</span>`;
+  return '';
+}
+
+async function openWcArticle(id) {
+  const back = pendingReaderBack || `#wcbook/${id.split('-')[0]}`;
+  pendingReaderBack = null;
+  const path = 'wc/' + id;
+  reader = {
+    chapters: null, idx: 0, path, backHash: back, sid: null, wc: id,
+    title: '', series: '印光大师文钞', shareHash: `#wc/${id}`,   // 分享留在本站（/#wc/…）
+    bkSpec: 'wc:' + id,
+  };
+  $('#readerPos').textContent = '';
+  $('#rdHead').innerHTML = '';
+  $('#readerNextCard').innerHTML = '';
+  let art;
+  try {
+    await WC.loadBooks().catch(() => null);
+    art = await WC.loadArticle(id);
+  } catch {
+    $('#readerBody').innerHTML = `<p class="reader-loading">这一篇暂时没取到。<a href="https://wenchao.foyue.org/a/${esc(id)}/" target="_blank" rel="noopener">去文钞站读 ↗</a></p>`;
+    return;
+  }
+  if (reader.wc !== id) return;   // 等待期间已换篇
+  reader.title = art.title;
+  setLS('fy.lastRead', 'wc:' + id, true);
+  setLS('fy.wcTitle.' + id, art.title, true);   // 首页「接着读」不必再取一次正文
+  updateBookmark();
+  const loc = WC.locate(id);
+  if (loc) {
+    $('#readerPos').textContent = `${loc.idx + 1} / ${loc.items.length}`;
+    reader.wcItems = loc.items;
+    reader.idx = loc.idx;
+    const next = loc.items[loc.idx + 1];
+    $('#readerNextCard').innerHTML = next
+      ? `<a class="home-card" href="#wc/${next.id}">
+          <span class="hc-label">下一篇</span>
+          <span class="hc-main"><strong>${esc(next.title)}</strong><em>《${esc(loc.book.name)}》· 第 ${loc.idx + 2} / ${loc.items.length} 篇</em></span>
+          <span class="hc-go">恭读 ›</span></a>`
+      : `<a class="home-card" href="#wcbook/${loc.book.id}">
+          <span class="hc-label">本部圆满</span>
+          <span class="hc-main"><strong>已是最后一篇</strong><em>《${esc(loc.book.name)}》</em></span>
+          <span class="hc-go">返回目录 ›</span></a>`;
+    $('#btnPrevChap').disabled = loc.idx === 0;
+  }
+  document.querySelector('.reader-nav').hidden = !loc;
+  await renderReader(art.title, path, art.volumeName, WC.articleHtml(art));
 }
 
 // 篇目尾注：已读 ✓ / 读至 n% / 预计分钟数
@@ -1322,14 +1567,14 @@ function chapProgLabel(c) {
 function openWkSeries(sid) {
   const s = library.series.find((x) => x.id === sid);
   if (!s) { location.hash = '#wenku'; return; }
-  $('#wkHome').hidden = true;
-  $('#wkSeries').hidden = false;
+  showWkPane('wkSeries');
   $('#wkSeriesName').textContent = s.title;
-  $('#wkSeriesMeta').textContent = `${s.count} 篇`;
+  const na = audioCountIn(s.id);
+  $('#wkSeriesMeta').textContent = `${s.count} 篇${na ? ` · 其中 ${na} 篇可听本讲音频` : ''}`;
   $('#wkChapList').innerHTML = s.chapters.map((c) =>
     `<li data-read="${s.id}/${c.n}">
       <span class="n">${c.n}</span>
-      <span class="t">${esc(c.title)}</span>
+      <span class="t">${esc(c.title)}${audioOf(`${s.id}/${c.n}`) ? '<small class="has-text">可听</small>' : ''}</span>
       ${chapProgLabel(c)}</li>`
   ).join('');
 }
@@ -1381,7 +1626,7 @@ async function openQa(n) {
   document.querySelector('.reader-nav').hidden = true;
 }
 
-async function renderReader(title, path, subtitle) {
+async function renderReader(title, path, subtitle, html = null) {
   const body = $('#readerBody');
   ttsStop();                           // 换篇即停朗读
   $('#readLine').style.width = '0%';   // 换篇进度线归零
@@ -1389,7 +1634,9 @@ async function renderReader(title, path, subtitle) {
   // 从真实路径（/read/…、/qa/…）进来的头一篇，正文已由 Worker 写进壳里，
   // 段落结构与下面这段生成的完全一致，故直接沿用：省一次取文，也没有先空后满的闪动。
   // 用完即弃标记，站内再翻篇仍走取文。
-  if (window.__SSR && window.__SSR.path === path) {
+  if (html != null) {
+    body.innerHTML = html;
+  } else if (window.__SSR && window.__SSR.path === path) {
     window.__SSR = null;
     document.body.removeAttribute('data-ssr');
   } else {
@@ -1408,6 +1655,9 @@ async function renderReader(title, path, subtitle) {
     body.innerHTML = `<p class="reader-sub">${esc(subtitle)}</p><h2>${esc(title)}</h2>` +
       paras.slice(start).map((x) => `<p>${esc(x)}</p>`).join('');
   }
+  decorateReader(body, subtitle);      // 讲记：收起导入残行、原文加框（不增删子元素，进度与划线不漂移）
+  renderRdHead();
+  updateRdFoot();
   applyHighlights();                   // 铺划线记号
   // 恢复上次位置：从「我的划线」进来优先定位划线段；否则段落锚点（换字号/行距/设备不漂移），旧记录退回滚动比例
   // setTimeout 不依赖渲染帧，后台标签也能触发（同深链定位的做法，rAF 会拿到过期布局）
@@ -1427,6 +1677,51 @@ async function renderReader(title, path, subtitle) {
       window.scrollTo(0, 0);
     }
   }, 30);
+}
+
+/* —— 讲记正文整理（2026-12 改版）——
+   ① 篇首导入残行（「…已做」、与篇名重复的「第一讲」、系列名）收起，讲演时地单独一行淡字；
+   ② 方括号里的经文/文钞原文（讲者先念原文再讲解）加框，一眼分出哪段是原文。
+   只加 class 和包一层 span，不增删 #readerBody 的子元素：阅读进度与划线都按「第几段 + 字符偏移」记，
+   括号字符本身也留在文本里（CSS 藏起来），偏移照旧对得上。 */
+function decorateReader(body, subtitle) {
+  if (reader.wc) return;
+  const kids = [...body.children];
+  const series = (subtitle || '').replace(/[《》（）()\s]/g, '');
+  for (let i = 0; i < Math.min(kids.length, 5); i++) {
+    const el = kids[i];
+    if (el.tagName !== 'P' || el.classList.contains('reader-sub')) continue;
+    const t = el.textContent.trim();
+    const bare = t.replace(/[《》（）()－\-—\s]/g, '').replace(/已做$/, '');
+    if (/已做$/.test(t) || (series && bare && series.includes(bare)) || /^第[一二三四五六七八九十百零〇\d]+[讲篇章]$/.test(t)) el.classList.add('rd-drop');
+    else if (/^\d{4}年.{0,20}(讲于|于|讲)/.test(t) && t.length < 60) el.classList.add('rd-when');
+  }
+  for (const el of kids) {
+    if (el.tagName !== 'P' || el.children.length) continue;
+    const t = el.textContent;
+    const m = t.match(/^(.{0,24}?)([\[【])([^\]】]{16,})([\]】])(.{0,40})$/s);
+    if (!m) continue;
+    el.classList.add('has-yw');
+    el.innerHTML = `${esc(m[1])}<span class="yw"><i class="br">${m[2]}</i>${esc(m[3])}<i class="br">${m[4]}</i></span>${esc(m[5])}`;
+  }
+}
+
+/** 篇头：讲演时地 + 「听本讲」（这一讲有录音时） */
+function renderRdHead() {
+  const spec = reader.bkSpec && !reader.wc ? reader.bkSpec : null;
+  const a = spec ? audioOf(spec) : null;
+  $('#rdHead').innerHTML = a
+    ? `<button class="btn-chip" data-listen-this="${a.sid}#${a.idx}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>听本讲</button>`
+    : '';
+}
+
+function updateRdFoot() {
+  const fs = Number(localStorage.getItem('fy.fs')) || FS_DEFAULT;
+  let k = 0;
+  FONT_SIZES.forEach((v, i) => { if (Math.abs(v - fs) < Math.abs(FONT_SIZES[k] - fs)) k = i; });
+  $('#rdFsName').textContent = FS_NAMES[k];
+  const max = document.body.scrollHeight - innerHeight;
+  $('#rdPct').textContent = `读到 ${max > 0 ? Math.round(Math.min(1, scrollY / max) * 100) : 0}%`;
 }
 
 // 滚到某段并闪烁提示（划线回看用）
@@ -1567,8 +1862,8 @@ function renderHlSheet() {
 
 function updateBookmark() {
   const b = $('#btnBookmark');
-  b.hidden = !reader.sid;   // 问答页无书签
-  if (reader.sid) b.classList.toggle('on', !!localStorage.getItem('fy.bk.' + reader.bkSpec));
+  b.hidden = !reader.bkSpec;   // 问答页无书签
+  if (reader.bkSpec) b.classList.toggle('on', !!localStorage.getItem('fy.bk.' + reader.bkSpec));
 }
 
 function bkList() {
@@ -1577,6 +1872,11 @@ function bkList() {
     const k = localStorage.key(i);
     if (!k || !k.startsWith('fy.bk.')) continue;
     const spec = k.slice(6);
+    if (spec.startsWith('wc:')) {
+      const id = spec.slice(3);
+      items.push({ spec, wc: id, s: { title: '印光大师文钞' }, c: { n: 0, title: localStorage.getItem('fy.wcTitle.' + id) || id, path: 'wc/' + id } });
+      continue;
+    }
     const [sid, nStr] = spec.split('/');
     const s = library.series.find((x) => x.id === sid);
     const c = s?.chapters.find((x) => x.n === Number(nStr));
@@ -1691,10 +1991,12 @@ function ttsStop(msg) {
 function applyReaderPrefs() {
   // 阅读偏好三项：字号 / 行距 / 字体（黑体为可选，默认随全站宋体）
   const el = $('#readerBody');
-  el.style.fontSize = (Number(localStorage.getItem('fy.fs')) || FONT_SIZES[1]) + 'px';
+  el.style.fontSize = (Number(localStorage.getItem('fy.fs')) || FS_DEFAULT) + 'px';
   const lhIdx = Number(localStorage.getItem('fy.lh') ?? 1);
   el.style.lineHeight = String(LINE_HEIGHTS[lhIdx] ?? LINE_HEIGHTS[1]);
   el.style.fontFamily = localStorage.getItem('fy.ff') === 'hei' ? READER_SANS : '';
+  // 宽屏三栏时右侧目录用得着当前篇，顺手同步
+  document.body.dataset.rdkind = reader.wc ? 'wc' : 'jx';
 }
 
 // 阅读进度：新格式 {p:段落序号, pct:比例}；兼容旧格式（纯数字滚动比例）
@@ -1718,13 +2020,13 @@ function renderChaptersSheet() {
 
 function renderRdSetSheet() {
   // 阅读设置：字号 / 行距 / 字体，改动即时生效（弹层不遮正文，所见即所得）
-  const fs = Number(localStorage.getItem('fy.fs')) || FONT_SIZES[1];
+  const fs = Number(localStorage.getItem('fy.fs')) || FS_DEFAULT;
   const lh = Number(localStorage.getItem('fy.lh') ?? 1);
   const ff = localStorage.getItem('fy.ff') || 'song';
   const chip = (k, v, label, on) => `<button data-rs="${k}:${v}"${on ? ' class="on"' : ''}>${label}</button>`;
   $('#cntSheetBody').innerHTML = `
     <div class="rd-row"><span class="rd-lbl">字号</span><div class="rd-chips">${
-      FONT_SIZES.map((v, i) => chip('fs', v, ['小', '中', '大', '特大'][i], v === fs)).join('')}</div></div>
+      FONT_SIZES.map((v, i) => chip('fs', v, FS_NAMES[i], v === fs)).join('')}</div></div>
     <div class="rd-row"><span class="rd-lbl">行距</span><div class="rd-chips">${
       ['紧凑', '适中', '疏朗'].map((l, i) => chip('lh', i, l, i === lh)).join('')}</div></div>
     <div class="rd-row"><span class="rd-lbl">字体</span><div class="rd-chips">${
@@ -2492,6 +2794,10 @@ function renderWode() {
   // 「声」由下行统计承载，进度行收短避免窄屏折出孤字
   $('#wcProgress').textContent = nj.goal ? `今日 ${t} / 定课 ${nj.goal}` : `今日 ${t} 声`;
   $('#whToday').textContent = t >= 10000 ? (t / 1000).toFixed(1) + 'k' : t;
+  const tot = njGrandTotal();
+  $('#whTotal').textContent = tot >= 100000 ? Math.round(tot / 10000) + '万' : tot.toLocaleString();
+  $('#whListen').textContent = listenMonthLabel();
+  $('#wodeNote').textContent = `念佛已连续 ${njStreak()} 日 · 资料只存在这台手机上`;
   const rtMin = Math.floor((Number(localStorage.getItem('fy.rt.' + k)) || 0) / 60);
   // 段内空格用不断行空格：窄屏折行只许断在「·」上，
   // 否则会折出「连续 1 ／ 日」这样数与量词分家的孤字
@@ -2518,10 +2824,13 @@ function renderWode() {
   const row = (act, icon, label, meta) => `<button class="wode-row" data-wact="${act}">
     <span class="wr-ic">${icon}</span><span class="wr-t">${label}</span>
     <span class="wr-n">${meta || ''}</span><span class="wr-go">›</span></button>`;
+  // 2026-12 改版：几行常驻（没有内容时点开是空状态，比找不到入口好）
   let rows = '';
-  if (hasTrail) rows += row('trail', WODE_IC.trail, '足迹', '');
-  if (favN) rows += row('favs', WODE_IC.star, '收藏', String(favN));
-  if (dlN || dling) rows += row('downloads', WODE_IC.download, '离线下载', dlN ? `${dlN} 集` : '下载中');
+  rows += row('trail', WODE_IC.trail, '足迹（最近听、最近读）', hasTrail ? '' : '暂无');
+  rows += row('asklog', WODE_IC.ask, '我问莲宝的记录', '');
+  rows += row('favs', WODE_IC.star, '我的收藏', favN ? String(favN) : '');
+  rows += row('downloads', WODE_IC.download, '已下载的讲经', dlN ? `${dlN} 集` : dling ? '下载中' : '');
+  rows += row('njlog', WODE_IC.beads, '念佛记录', '');
   if (hn) rows += row('myhl', WODE_IC.hl, '我的划线', `${hn} 处`);
   $('#wodeContentGroup').innerHTML = rows;
   $('#wodeContentGroup').hidden = !rows;
@@ -2534,7 +2843,16 @@ const WODE_IC = {
   star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l2.5 5.15 5.7.83-4.1 4 .97 5.66L12 17.9l-5.04 2.7.97-5.66-4.1-4 5.7-.83z"/></svg>',
   download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10"/><path d="M8 11l4 4 4-4"/><path d="M5 19h14"/></svg>',
   hl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 19.5h13"/><path d="M8.5 13.2 15.2 6.5a1.9 1.9 0 0 1 2.7 2.7l-6.7 6.7-3.6.9z"/></svg>',
+  ask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5a8.5 8.5 0 0 1 0 17c-1.5 0-2.8-.3-4-.9L4 20.5l1-3.6A8.5 8.5 0 0 1 12 3.5Z"/><path d="M9.8 9.5a2.3 2.3 0 1 1 3.4 2c-.8.5-1.2 1-1.2 1.8"/></svg>',
+  beads: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="3.8" r="1.9"/><circle cx="17.6" cy="6" r="1.9"/><circle cx="19.8" cy="11.4" r="1.9"/><circle cx="17.6" cy="16.8" r="1.9"/><circle cx="6.4" cy="16.8" r="1.9"/><circle cx="4.2" cy="11.4" r="1.9"/><circle cx="6.4" cy="6" r="1.9"/><circle cx="12" cy="19.2" r="2.3"/></svg>',
 };
+
+/* 本月听经时长：点播每 30 秒记一笔（fy.lm.<年-月> 秒数），我的页显示「12 时」 */
+function listenMonthKey() { const p = bjParts(nowMs()); return `fy.lm.${p.y}-${String(p.mo).padStart(2, '0')}`; }
+function listenMonthLabel() {
+  const sec = Number(localStorage.getItem(listenMonthKey())) || 0;
+  return sec >= 3600 ? `${Math.floor(sec / 3600)} 时` : `${Math.floor(sec / 60)} 分`;
+}
 
 // 我的内容弹层：足迹 / 收藏 / 离线下载（划线复用 renderHlSheet）
 function renderTrailSheet() {
@@ -2547,6 +2865,9 @@ function renderFavsSheet() {
 function renderDownloadsSheet() { $('#cntSheetBody').innerHTML = downloadsHtml(); }
 
 // 续听（首页 / 足迹弹层共用）
+// 换依据时，若这段还没问过，空态里的说明跟着换
+function newThreadIfEmpty() { if (!document.querySelector('#askLog .ex')) loadChat(); }
+
 function resumeListen() {
   try {
     const last = JSON.parse(localStorage.getItem('fy.last'));
@@ -3076,15 +3397,6 @@ function bindEvents() {
   // 续听卡（首页 / 足迹弹层共用 resumeListen 模块函数）
   $('#homeCards').addEventListener('click', (e) => { if (e.target.closest('[data-resume-listen]')) resumeListen(); });
 
-  // 首页佛号：横滑速取，点一条即进全屏播放器循环恭听
-  $('#homeCards').addEventListener('click', (e) => {
-    const chip = e.target.closest('.fh-chip');
-    if (!chip) return;
-    const sec = chip.closest('[data-fohao-home]');
-    const s = sec && catalog.series.find((x) => x.id === sec.dataset.fohaoHome);
-    if (s) playEpisode(s, Number(chip.dataset.fhIdx));
-  });
-
   // 同修在此：发送留言 + 轻触法名改名
   $('#btnCmtSend').addEventListener('click', sendCmt);
   $('#cmtWho').addEventListener('click', renameDharma);
@@ -3094,7 +3406,6 @@ function bindEvents() {
 
   // 直播：莲台大钮（直播页）与首页「正在播出」卡上的小钮同一行为
   $('#btnLive').addEventListener('click', toggleLive);
-  $('#btnHomeLive').addEventListener('click', toggleLive);
 
   // 音频事件
   audio.addEventListener('loadedmetadata', () => {
@@ -3196,6 +3507,8 @@ function bindEvents() {
     const a = b.dataset.wact;
     if (a === 'trail') { renderTrailSheet(); openCntSheet('trail', '足迹'); }
     else if (a === 'favs') { renderFavsSheet(); openCntSheet('favs', '我的收藏'); }
+    else if (a === 'asklog') { $('#cntSheetBody').innerHTML = histSheetHtml(); openCntSheet('asklog', '我问莲宝的记录'); }
+    else if (a === 'njlog') { renderCalendar(); openCntSheet('history', '念佛记录'); }
     else if (a === 'downloads') { renderDownloadsSheet(); openCntSheet('downloads', '离线下载'); }
     else if (a === 'myhl') {
       try { await ensureLibrary(); } catch { /* 离线时仍展示可解析的部分 */ }
@@ -3222,13 +3535,29 @@ function bindEvents() {
     const b = e.target.closest('[data-resume]');
     if (!b) return;
     const s = catalog.series.find((x) => x.id === $('#epList').dataset.series);
-    if (s) { playEpisode(s, Number(b.dataset.resume)); $('#seriesResume').innerHTML = ''; }
+    if (!s) return;
+    // 从头播放：第一集从 0 秒起（不沿用上回的进度）
+    if (b.hasAttribute('data-from-start')) delLS('fy.p.' + s.episodes[0].key);
+    playEpisode(s, Number(b.dataset.resume));
+  });
+  $('#epFilter').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-epf]');
+    if (!b) return;
+    epFilter = b.dataset.epf;
+    applyEpFilter();
   });
 
   // 文库
   $('#wkGrid').addEventListener('click', (e) => {
     const card = e.target.closest('.series-card');
     if (card) { e.preventDefault(); location.hash = '#wkseries/' + card.dataset.wk; }
+  });
+  $('#wcBooks').addEventListener('click', (e) => {
+    if (e.target.closest('[data-wc-retry]')) { wcShelfDone = false; renderWcShelf(); }
+  });
+  $('#wcBookBody').addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-wc]');
+    if (li) location.hash = '#wc/' + li.dataset.wc;
   });
   $('#wkChapList').addEventListener('click', (e) => {
     const li = e.target.closest('li');
@@ -3242,15 +3571,27 @@ function bindEvents() {
     if (e.target.closest('[data-next-chap]')) stepChapter(1);
   });
   function stepChapter(d) {
+    if (reader.wcItems) {
+      const it = reader.wcItems[reader.idx + d];
+      if (it) location.hash = '#wc/' + it.id;
+      return;
+    }
     if (!reader.chapters) return;
     const next = reader.chapters[reader.idx + d];
     if (next) location.hash = `#read/${reader.sid}/${next.n}`;
   }
-  $('#btnRdSet').addEventListener('click', () => {
-    renderRdSetSheet();
-    openCntSheet('rdset', '阅读设置');
+  const openRdSet = () => { renderRdSetSheet(); openCntSheet('rdset', '阅读设置'); };
+  $('#btnRdSet').addEventListener('click', openRdSet);
+  $('#btnRdFootAa').addEventListener('click', openRdSet);
+  $('#rdHead').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-listen-this]');
+    if (!b) return;
+    const [sid, idx] = b.dataset.listenThis.split('#');
+    const s = catalog.series.find((x) => x.id === sid);
+    if (s) playEpisode(s, Number(idx));
   });
   $('#btnChapList').addEventListener('click', () => {
+    if (reader.wc) { location.hash = `#wcbook/${reader.wc.split('-')[0]}`; return; }
     if (!reader.chapters) return;
     renderChaptersSheet();
     openCntSheet('chapters', `《${reader.series}》篇目`);
@@ -3280,7 +3621,7 @@ function bindEvents() {
 
   // 收藏本篇（书签）
   $('#btnBookmark').addEventListener('click', () => {
-    if (!reader.sid) return;
+    if (!reader.bkSpec) return;
     const k = 'fy.bk.' + reader.bkSpec;
     if (localStorage.getItem(k)) { delLS(k); toast('已取消收藏'); }
     // 存不进就别报「已收藏」——那比不出声更误导
@@ -3313,24 +3654,34 @@ function bindEvents() {
   function runWkSearch() {
     let q = $('#wkSearch').value.trim();
     const res = $('#wkSearchResults');
+    const shelves = document.querySelectorAll('#wkHome .shelf, #wkHome .bloom-rule');
     if (!q || !library) {
       res.hidden = true;
       $('#wkGrid').hidden = false;
       $('#wkResume').hidden = false;
+      shelves.forEach((x) => { x.hidden = false; });
       return;
     }
+    shelves.forEach((x) => { x.hidden = true; });
     if (zhBack && zhTradOn()) q = zhConv(q, zhBack);   // 繁体输入转回简体匹配
     if (!allChapters) {
       allChapters = [];
       for (const s of library.series) for (const c of s.chapters) allChapters.push({ s, c });
     }
     const hits = allChapters.filter(({ s, c }) => c.title.includes(q) || s.title.includes(q)).slice(0, 30);
-    res.innerHTML = hits.length
+    // 文钞篇名（目录已到才搜得着；没到就只搜讲记）
+    const wcHits = WC.booksNow() ? WC.flatItems().filter((it) => it.title.includes(q)).slice(0, 30) : [];
+    res.innerHTML = (hits.length || wcHits.length)
       ? hits.map(({ s, c }) =>
         `<li data-read="${s.id}/${c.n}">
           <span class="n">${c.n}</span>
           <span class="t">${esc(c.title)}<small>《${esc(s.title)}》</small></span>
           ${chapProgLabel(c)}</li>`).join('')
+        + wcHits.map((it) =>
+        `<li data-read="wc/${it.id}">
+          <span class="n">钞</span>
+          <span class="t">${esc(it.title)}<small>《${esc(it.book.name)}》</small></span>
+          ${progLabelOf('wc/' + it.id)}</li>`).join('')
       : '<li class="wk-none">未找到相关篇目</li>';
     res.hidden = false;
     $('#wkGrid').hidden = true;
@@ -3338,7 +3689,9 @@ function bindEvents() {
   }
   $('#wkSearchResults').addEventListener('click', (e) => {
     const li = e.target.closest('li[data-read]');
-    if (li) location.hash = '#read/' + li.dataset.read;
+    if (!li) return;
+    const v = li.dataset.read;
+    location.hash = v.startsWith('wc/') ? '#wc/' + v.slice(3) : '#read/' + v;
   });
 
   // 滑动翻篇：横扫快划切上/下一篇（避让屏幕边缘的系统手势与文字选择）
@@ -3391,6 +3744,7 @@ function bindEvents() {
     const max = document.body.scrollHeight - innerHeight;
     // 阅读进度线即时走，进度记忆去抖存
     $('#readLine').style.width = `${max > 0 ? Math.min(100, (scrollY / max) * 100) : 0}%`;
+    $('#rdPct').textContent = `读到 ${max > 0 ? Math.round(Math.min(1, scrollY / max) * 100) : 0}%`;
     $('#btnTop').hidden = scrollY < innerHeight * 1.5;   // 读深了才出现回顶按钮
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(saveReadPos, 400);
@@ -3515,6 +3869,7 @@ function bindEvents() {
   });
   // 大念珠仍是键盘与读屏的入口（它带 aria-label），指针那一路已被上面接走
   $('#btnBead').addEventListener('click', (e) => { if (e.detail === 0) hallTap(e); });
+  $('#btnBeadBig').addEventListener('click', (e) => { if (e.detail === 0) hallTap(e); });
 
   /* 入念之后顶栏底栏淡去且不可点，那两条带子便成了死区。
      落在上面的触点在这里接住：唤回杂物，但不跳转 ——
@@ -3616,6 +3971,7 @@ function bindEvents() {
       setLS('fy.' + k, v);
       applyReaderPrefs();
       renderRdSetSheet();
+      updateRdFoot();
     } else if (cntSheetMode === 'storage') {
       if (e.target.closest('[data-offline-clear]')) {
         if (!window.confirm('清空全部离线音频？已下载的集将需要重新下载。')) return;
@@ -3738,7 +4094,7 @@ function bindEvents() {
       const unbk = e.target.closest('[data-unbk]');
       if (unbk) { delLS('fy.bk.' + unbk.dataset.unbk); renderFavsSheet(); renderWode(); return; }
       const bkr = e.target.closest('li[data-bkr]');
-      if (bkr) { closeCntSheet(); location.hash = '#read/' + bkr.dataset.bkr; return; }
+      if (bkr) { closeCntSheet(); const v = bkr.dataset.bkr; location.hash = v.startsWith('wc/') ? '#wc/' + v.slice(3) : '#read/' + v; return; }
       const li = e.target.closest('li[data-fs]');
       if (!li) return;
       const s = catalog.series.find((x) => x.id === li.dataset.fs);
@@ -3897,6 +4253,7 @@ function bindEvents() {
   // 外观设置
   // 主题：行式条目 → 弹层选择，与语言同一套路。
   const openTheme = () => {
+    $('#themeOverlay').querySelector('.sheet-title').textContent = '主题';
     const cur = themePref();
     $('#themeList').innerHTML = THEMES.map((x) => `<button class="sheet-row${x.id === cur ? ' on' : ''}" data-theme="${x.id}"><span class="pr-main"><span>${x.name}</span><small class="pr-stat">${x.desc}</small></span>${
       x.id === cur ? '<span class="sheet-tick">✓</span>' : ''}</button>`).join('');
@@ -3904,11 +4261,39 @@ function bindEvents() {
   };
   const closeTheme = () => { $('#themeOverlay').hidden = true; };
   $('#btnTheme').addEventListener('click', openTheme);
+  // 字号与时间显示：也用主题弹层（同一个壳，换标题与选项）
+  const openPick = (title, list, cur, attr) => {
+    $('#themeOverlay').querySelector('.sheet-title').textContent = title;
+    $('#themeList').innerHTML = list.map((x) => `<button class="sheet-row${x.id === cur ? ' on' : ''}" data-${attr}="${x.id}"><span class="pr-main"><span>${x.name}</span>${x.desc ? `<small class="pr-stat">${x.desc}</small>` : ''}</span>${
+      x.id === cur ? '<span class="sheet-tick">✓</span>' : ''}</button>`).join('');
+    $('#themeOverlay').hidden = false;
+  };
+  $('#btnFontSize').addEventListener('click', () => openPick('字号', UI_FS.map((f) => ({ ...f, desc: `正文 ${f.reader} 像素` })), uiFs().id, 'fz'));
+  $('#btnTimeShow').addEventListener('click', () => openPick('时间显示', TIME_SHOW, timeShow(), 'ts'));
   $('#btnThemeClose').addEventListener('click', closeTheme);
   $('#themeOverlay').addEventListener('click', (e) => {
     if (e.target === $('#themeOverlay')) closeTheme();   // 点遮罩关闭，点内容不关
   });
   $('#themeList').addEventListener('click', (e) => {
+    const fz = e.target.closest('button[data-fz]');
+    if (fz) {
+      closeTheme();
+      setLS('fy.uifs', fz.dataset.fz);
+      setLS('fy.fs', String(uiFs().reader));   // 阅读正文跟着换一档
+      applyUiFs();
+      applyReaderPrefs();
+      toast(`字号：${uiFs().name}`);
+      return;
+    }
+    const ts = e.target.closest('button[data-ts]');
+    if (ts) {
+      closeTheme();
+      setLS('fy.timeshow', ts.dataset.ts);
+      $('#timeShowVal').textContent = TIME_SHOW.find((x) => x.id === timeShow()).name;
+      greetKey = '';
+      if (liveItem) { const { item, next } = station.liveAt(stationNow(), 3); renderLive(item, next); }
+      return;
+    }
     const b = e.target.closest('button[data-theme]');
     if (!b) return;
     closeTheme();
@@ -3965,6 +4350,13 @@ function bindEvents() {
   // 上限只写在 CSS（.ask-composer textarea 的 max-height），此处不复述那个数字。
   $('#askText').addEventListener('input', () => { growInput(); syncAskUI(); });
   $('#askBack').addEventListener('click', () => { location.hash = askBackHash; });
+  // 依据三选一（大安法师文库 / 印光法师文钞 / 两者都看）与语音提问
+  $('#askBasis').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-basis]');
+    if (b) { setAskBasis(b.dataset.basis); if (!isAsking()) newThreadIfEmpty(); }
+  });
+  syncBasisUI();
+  initMic();
   $('#askNew').addEventListener('click', newThread);
   $('#askHist').addEventListener('click', () => {
     $('#cntSheetBody').innerHTML = histSheetHtml();
@@ -4007,7 +4399,7 @@ function bindEvents() {
     const qText = chatMsg(mi - 1)?.content || '';
     const clean = speakable(m.content);
     if (act.hasAttribute('data-ans-copy')) {
-      copyText(`问：${qText}\n\n${clean}\n\n—— 佛乐 · 问法 ${location.origin}/#wenda`)
+      copyText(`问：${qText}\n\n${clean}\n\n—— 佛乐 · 问莲宝 ${location.origin}/#wenda`)
         .then((ok) => toast(ok ? '已复制' : '复制失败'));
     } else if (act.hasAttribute('data-ans-speak')) {
       // 讲经与朗读不能同时响：起朗读先把正在播的停下，由这里协调（audio 归 app.js 管）
@@ -4089,10 +4481,20 @@ function bindEvents() {
     const next = RATES[(RATES.indexOf(currentRate()) + 1) % RATES.length];
     setLS('fy.rate', String(next));
     audio.playbackRate = next;
-    $('#rateVal').textContent = `${next}×`;
+    $('#rateVal').textContent = rateLabel(next);
+    toast(`语速 ${rateLabel(next)}`);
   });
   const cycleSleep = () => setSleep(SLEEP_MINS[(SLEEP_MINS.indexOf(sleepT.min) + 1) % SLEEP_MINS.length]);
   $('#btnSleep').addEventListener('click', cycleSleep);
+  $('#btnSleep2').addEventListener('click', cycleSleep);
+  $('#btnPlaylist2').addEventListener('click', openPlList);
+  $('#btnScript').addEventListener('click', () => {
+    const spec = $('#btnScript').dataset.spec;
+    if (!spec) return;
+    setMiniExpanded(false);           // 收起播放器去读文稿，声音照常
+    pendingReaderBack = null;
+    location.hash = '#read/' + spec;
+  });
   $('#btnLiveSleep').addEventListener('click', cycleSleep);
 
   // 随喜此刻节目（直播工具行）

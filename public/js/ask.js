@@ -1,4 +1,5 @@
-// 问法：文库 RAG 问答（检索 → 流式作答 → 引用跳原文）。
+// 莲宝（原「问法」「问道」，2026-12 改名）：文库 RAG 问答（检索 → 流式作答 → 引用跳原文）。
+// 依据三选一（A3）：大安法师文库（本站 /api/ask）/ 印光法师文钞（文钞站的问答服务）/ 两者都看。
 //
 // 2026-09 重做为独占整屏的请益堂：语录式「问／答」、出处卡、往问（本机近 30 段）。
 // 对话状态（往问各段与在途请求）只此一处用得着，故随模块一起走；
@@ -9,6 +10,7 @@ import { $, esc, toast, setLS, delLS } from './util.js';
 import { makeQuotePoster, showPoster, trimQuote } from './poster.js';
 import { bjParts } from './station.js';
 import { announce } from './a11y.js';
+import { askWenchao } from './wenchao.js';
 
 /* ================= 状态 ================= */
 const LS_KEY = 'fy.chats';
@@ -43,6 +45,27 @@ const STARTERS = [
   ['经论', '《往生论注》讲了什么？'],
   ['入门', '初学净土，应如何下手？'],
 ];
+
+/* ================= 依据（A3） ================= */
+const BASES = { daan: '大安法师文库', wc: '印光法师文钞', both: '两者都看' };
+export function askBasis() { const b = localStorage.getItem('fy.askBasis'); return BASES[b] ? b : 'daan'; }
+export function setAskBasis(b) {
+  if (!BASES[b]) return;
+  setLS('fy.askBasis', b, true);
+  syncBasisUI();
+}
+export function syncBasisUI() {
+  const b = askBasis();
+  document.querySelectorAll('#askBasis [data-basis]').forEach((x) => {
+    x.classList.toggle('on', x.dataset.basis === b);
+    x.setAttribute('aria-checked', String(x.dataset.basis === b));
+  });
+  const note = $('#askBasisNote');
+  if (note && lib) {
+    note.textContent = b === 'daan' ? `依大安法师 ${lib.chapterCount + lib.qaCount} 篇讲记与问答作答`
+      : b === 'wc' ? '依印光法师文钞作答' : '依大安法师讲记与印光法师文钞作答';
+  }
+}
 
 /* ================= 日期 ================= */
 const CN = '零一二三四五六七八九';
@@ -206,12 +229,15 @@ if (window.visualViewport) {
 // 文库规模由调用方给出：问法模块不持有目录数据，免得和 app.js 各存一份
 export function buildWenda(library) {
   lib = library;
-  $('#wdCorpus').textContent = library.chapterCount + library.qaCount;
+  const wd = $('#wdCorpus');
+  if (wd) wd.textContent = library.chapterCount + library.qaCount;
+  syncBasisUI();
   if (cur && !cur.msgs.length) renderLog();   // 空态里的「今日一问」要等目录到了才有
 }
 
 export function pathToHash(path) {
   if (path.startsWith('qa/')) return '#qa/' + Number(path.slice(3).replace('.txt', ''));
+  if (path.startsWith('wc/')) return '#wc/' + path.slice(3);
   const m = path.match(/^(\w+)\/(\d+)\.txt$/);
   return m ? `#read/${m[1]}/${Number(m[2])}` : '#wenku';
 }
@@ -235,8 +261,8 @@ function emptyHtml() {
   const today = todayQuestion();
   const recent = listed().filter((t) => t !== cur).slice(0, 3);
   return `<div class="ask-empty">
-    <p class="ask-eyebrow">请益</p>
-    <p class="ask-lead">问净土修学之事。答依大安法师${n ? ` <b>${n}</b> 篇` : ''}讲记与问答而出，每句注明出处，点编号可看原文。</p>
+    <p class="ask-eyebrow">问莲宝</p>
+    <p class="ask-lead">问净土修学之事。莲宝依${askBasis() === 'wc' ? '印光法师文钞' : askBasis() === 'both' ? `大安法师${n ? ` <b>${n}</b> 篇` : ''}讲记与印光法师文钞` : `大安法师${n ? ` <b>${n}</b> 篇` : ''}讲记与问答`}作答，每句注明出处，点编号可看原文。</p>
     ${today ? `<section class="ask-today">
       <p class="ask-eyebrow">今日一问 · ${cnDate(Date.now())}</p>
       <button class="today-q" data-q="${esc(today.title)}"><span>${esc(today.title)}</span><em>问此题 ›</em></button>
@@ -355,8 +381,8 @@ export function ansActs() {
    前端认出来单独排：不列出处、不给核验与操作行，定句后给两枚去路。 */
 function refusalKind(m) {
   if (m.sources && m.sources.length) return '';
-  if (/^文库中未找到/.test(m.content)) return 'none';
-  if (/^抱歉，文库检索暂时不可用/.test(m.content)) return 'down';
+  if (/^(文库中未找到|文钞中未见)/.test(m.content)) return 'none';
+  if (/^抱歉，(文库|文钞)检索(服务)?暂时不可用/.test(m.content)) return 'down';
   return '';
 }
 function refuseHtml(kind, text, q) {
@@ -458,46 +484,46 @@ export async function sendQuestion(q) {
   };
   try {
     const history = th.msgs.slice(-7, -1).map((m) => ({ role: m.role, content: m.content }));
-    const res = await fetch('/api/ask', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ q, history }),
-      signal: askCtrl.signal,
-    });
-    if (!res.ok) throw new Error(await res.text() || res.status);
-
-    const rd = res.body.getReader();
-    const dec = new TextDecoder();
-    let buf = '';
-    while (true) {
-      const { done, value } = await rd.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      const frames = buf.split('\n\n');
-      buf = frames.pop();
-      for (const frame of frames) {
-        const ev = frame.match(/^event: (\w+)/m)?.[1];
-        const dataLine = frame.match(/^data: (.*)$/m)?.[1];
-        if (!ev || !dataLine) continue;
-        const data = JSON.parse(dataLine);
-        if (ev === 'sources') {
-          sources = data;
-          const stick = nearBottom();
-          // 检索阶段反馈：让人知道系统正翻文库。
-          // 零命中时不能报「已找到 0 篇」—— 那是句自相矛盾的话；此时护栏已备好定句，等它来。
-          body.innerHTML = sources.length
-            ? `<p class="thinking">已找到 <b>${sources.length}</b> 篇相关开示，正在作答 …</p>`
-            : '<p class="thinking">正在作答 …</p>';
-          if (stick) stickToBottom();
-        } else if (ev === 'delta') {
-          answer += data.text;
-          const stick = nearBottom();   // 必须在重渲染前问，渲染后高度就变了
-          body.innerHTML = renderText(answer, sources, true).html;
-          if (stick) stickToBottom();
-        } else if (ev === 'done') {
-          verify = data.verify || null;
-        }
+    const basis = askBasis();
+    const onSources = (list, offset = 0) => {
+      sources = sources.concat(list.map((x) => ({ ...x, n: x.n + offset })));
+      const stick = nearBottom();
+      // 检索阶段反馈：让人知道系统正翻文库。零命中时不报「已找到 0 篇」，等护栏定句
+      if (!answer) {
+        body.innerHTML = sources.length
+          ? `<p class="thinking">已找到 <b>${sources.length}</b> 篇相关开示，正在作答 …</p>`
+          : '<p class="thinking">正在作答 …</p>';
       }
+      if (stick) stickToBottom();
+    };
+    const onDelta = (t) => {
+      answer += t;
+      const stick = nearBottom();   // 必须在重渲染前问，渲染后高度就变了
+      body.innerHTML = renderText(answer, sources, true).html;
+      if (stick) stickToBottom();
+    };
+    if (basis === 'daan' || basis === 'both') {
+      if (basis === 'both') answer = '## 大安法师讲记\n';
+      verify = await askDaan(q, history, askCtrl.signal, (l) => onSources(l), onDelta);
+    }
+    if (basis === 'wc' || basis === 'both') {
+      // 两者都看：文钞的编号接在讲记之后，角标不撞号
+      const offset = sources.length;
+      if (basis === 'both') onDelta('\n## 印光法师文钞\n');
+      let wcAns = '';
+      try {
+        const v = await askWenchao(
+          [...history, { role: 'user', content: q }], askCtrl.signal,
+          (l) => onSources(l, offset),
+          (t) => { wcAns += t; onDelta(offset ? t.replace(/\[(\d{1,2})\]/g, (_, n) => `[${Number(n) + offset}]`) : t); },
+        );
+        if (basis === 'wc') verify = v;
+      } catch (e) {
+        if (e && e.name === 'AbortError') throw e;
+        if (basis === 'wc') throw new Error('印光法师文钞的问答暂时接不上，请先选「大安法师文库」');
+        onDelta('（印光法师文钞的问答暂时接不上，以上只依大安法师讲记作答。）');
+      }
+      if (basis === 'both' && !wcAns) verify = null;
     }
     if (answer) settle();
     else {
@@ -523,6 +549,71 @@ export async function sendQuestion(q) {
   announce(body.querySelector('.chat-retry')
     ? '作答失败，可重试'
     : '作答完毕。' + body.textContent.trim().slice(0, 200));
+}
+
+/** 大安法师文库：本站 /api/ask（SSE：sources / delta / done） */
+async function askDaan(q, history, signal, onSources, onDelta) {
+  const res = await fetch('/api/ask', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ q, history }),
+    signal,
+  });
+  if (!res.ok) throw new Error(await res.text() || res.status);
+  const rd = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '', verify = null;
+  while (true) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const frames = buf.split('\n\n');
+    buf = frames.pop();
+    for (const frame of frames) {
+      const ev = frame.match(/^event: (\w+)/m)?.[1];
+      const dataLine = frame.match(/^data: (.*)$/m)?.[1];
+      if (!ev || !dataLine) continue;
+      const data = JSON.parse(dataLine);
+      if (ev === 'sources') onSources(data);
+      else if (ev === 'delta') onDelta(data.text);
+      else if (ev === 'done') verify = data.verify || null;
+    }
+  }
+  return verify;
+}
+
+/* —— 语音提问（A8）：按住话筒说话，松开即把听写结果放进输入框（不自动发送，长辈可先看一眼）。
+   用浏览器自带的语音识别；不支持的浏览器（多数安卓 WebView、火狐）话筒不出现。 */
+export function initMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const btn = $('#askMic');
+  if (!SR || !btn) return;
+  btn.hidden = false;
+  let rec = null, base = '';
+  const stop = () => { try { rec?.stop(); } catch { /* 已停 */ } };
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (rec) return;
+    rec = new SR();
+    rec.lang = 'zh-CN';
+    rec.interimResults = true;
+    rec.continuous = true;
+    base = $('#askText').value;
+    btn.classList.add('on');
+    btn.setAttribute('aria-label', '正在听 · 松开结束');
+    rec.onresult = (ev) => {
+      let t = '';
+      for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript;
+      $('#askText').value = (base + t).slice(0, 300);
+      growInput();
+      syncAskUI();
+    };
+    const end = () => { rec = null; btn.classList.remove('on'); btn.setAttribute('aria-label', '按住说话提问'); };
+    rec.onend = end;
+    rec.onerror = (ev) => { end(); if (ev.error === 'not-allowed') toast('没有话筒权限 · 可在浏览器设置里打开'); };
+    try { rec.start(); } catch { end(); }
+  });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, stop);
 }
 
 /** 重试：把那一则连同它在历史里的痕迹一并撤掉，再问一遍 */
