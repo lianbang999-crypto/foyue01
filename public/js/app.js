@@ -1218,14 +1218,16 @@ function openSeries(id, epn = null) {
   $('#btnSeriesBack').dataset.back = '#' + seg;
   $('#seriesName').textContent = s.title;
   $('#seriesMeta').textContent = `${s.count} 集 · 共 ${fmtDur(s.totalDur)}`;
-  const intro = SERIES_INTROS[s.id] || '';
+  const intro = s.intro || SERIES_INTROS[s.id] || '';
   $('#seriesIntro').textContent = intro;
   $('#seriesIntro').hidden = !intro;
+  // 集名已含「第N讲/集/首」的专辑（目录标 noNum）不另显序号，免得与集名重复
+  $('#epList').classList.toggle('no-num', !!s.noNum);
   $('#epList').innerHTML = s.episodes.map((ep, i) => {
     const saved = getProgress(ep.key);
     return `<li data-idx="${i}">
-      <span class="n">${i + 1}</span>
-      <span class="t">${esc(ep.title)}</span>
+      ${s.noNum ? '' : `<span class="n">${i + 1}</span>`}
+      <span class="t">${esc(ep.title)}${ep.desc ? `<small class="ep-desc">${esc(ep.desc)}</small>` : ''}</span>
       ${saved ? `<span class="resume">续 ${fmtMMSS(saved)}</span>` : ''}
       <span class="d">${fmtDur(ep.dur)}</span></li>`;
   }).join('');
@@ -1275,9 +1277,10 @@ function markFohaoHome() {
 function openPlList() {
   if (!(mode === 'od' && od)) return;
   $('#plListTitle').textContent = od.title;
+  const noNum = !!catalog.series.find((x) => x.id === od.seriesId)?.noNum;
   $('#plListEps').innerHTML = od.list.map((ep, i) =>
     `<li data-pi="${i}"${i === od.idx ? ' class="playing"' : ''}>
-      <span class="n">${i + 1}</span>
+      ${noNum ? '' : `<span class="n">${i + 1}</span>`}
       <span class="t">${esc(ep.title)}</span>
       <span class="d">${fmtDur(ep.dur)}</span></li>`).join('');
   $('#plListSheet').hidden = false;
@@ -2585,7 +2588,7 @@ function playerShare() {
     sub: `《${od.title}》· 佛乐净土法音`,
     source: `《${od.title}》`,
     text: `与您分享《${od.title}》${ep.title}`,
-    quote: (SERIES_INTROS[od.seriesId] || '').slice(0, 76),
+    quote: (catalog.series.find((x) => x.id === od.seriesId)?.intro || SERIES_INTROS[od.seriesId] || '').slice(0, 76),
     url: `${location.origin}/series/${encodeURIComponent(od.seriesId)}/${od.idx + 1}`,
     cta: '扫二维码 听经闻法',   // 二维码下方一行，极简不落品牌
   };
@@ -4177,7 +4180,8 @@ function updateMediaSession(ep, tag) {
   if (!('mediaSession' in navigator)) return;
   navigator.mediaSession.metadata = new MediaMetadata({
     title: ep.title,
-    artist: '大安法师',
+    // 演出者写专辑名：不是每个专辑都是大安法师讲（印光大师故事、有声书、佛号等），与 APP 通知面板一致
+    artist: ep.seriesTitle || '佛乐',
     album: `${ep.seriesTitle}${tag ? ' · ' + tag : ''} · 佛乐`,
     // 锁屏封面：品牌标志（宣纸底方图），多尺寸供系统挑选
     artwork: [

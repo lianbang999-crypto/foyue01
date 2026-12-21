@@ -12,6 +12,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(readFileSync(join(ROOT, 'scripts/r2-manifest.json'), 'utf8'));
 const manifestOthers = JSON.parse(readFileSync(join(ROOT, 'scripts/r2-manifest-others.json'), 'utf8'));
 const library = JSON.parse(readFileSync(join(ROOT, 'public/library.json'), 'utf8'));
+// 专辑介绍与每集简介（淨土思想專家已审，简体存；app 按用户字体自动转繁）
+//   series：专辑 id → intro；episodes：每集 key（R2 路径）→ desc；noNum：集名已含「第N讲/集/首」、不另显序号的专辑
+const intros = JSON.parse(readFileSync(join(ROOT, 'scripts/listen-intros.json'), 'utf8'));
 
 // ---- 系列定义（顺序即经藏页展示顺序）----
 const SERIES = [
@@ -166,11 +169,35 @@ series.push(makeSeries({
   titleFn: o => stem(o.key).replace(/^\d+\s*/, ''),
 }));
 
-// 东林圣贤往生（20集）
+// 东林圣贤往生（20集）：（一）（二）（三）→ 其他东晋南北朝人物 → 莲宗初祖至十三祖（按祖位）
+// 只改排序，不改 R2 文件名；进度按 key 记，重排不丢进度
+const DLSX_ORDER = [
+  '东林圣贤往生（一）（东晋·慧持、慧永、僧济）',
+  '东林圣贤往生（二）（东晋·慧恭、昙恒 刘宋·道敬、昙顺）',
+  '东林圣贤往生（三）（刘宋·道昺、僧叡、昙诜）',
+  '东林十八高贤刘遗民（东晋·刘遗民）',
+  '弃官不做修净业（东晋·张野 张诠）',
+  '佛驮跋陀罗尊者（东晋·佛驮跋陀罗）',
+  '焚毁仙经修净业（南北朝·昙鸾大师）',
+  '莲宗初祖慧远大师（东晋·慧远大师）',
+  '莲宗二祖善导大师（唐·善导大师）',
+  '莲宗三祖承远大师（唐·承远大师）',
+  '莲宗四祖法照大师（唐·法照大师）',
+  '莲宗五祖少康大师（唐·少康大师）',
+  '莲宗六祖永明大师（宋·永明延寿大师）',
+  '莲宗七祖省常大师（宋·省常大师）',
+  '莲宗八祖莲池大师（明·莲池大师）',
+  '莲宗九祖蕅益大师（明·蕅益大师）',
+  '莲宗十祖截流大师（清·截流大师）',
+  '莲宗十一祖省庵大师（清·省庵大师）',
+  '莲宗十二祖彻悟大师（清·彻悟大师）',
+  '莲宗十三祖印光大师（民国·印光大师）',
+];
+const dlsxRank = k => { const r = DLSX_ORDER.indexOf(stem(k)); return r < 0 ? 999 : r; };
 series.push(makeSeries({
   id: 'dlsx', bucket: 'shengxian', title: '东林圣贤往生', cat: '传记',
   files: epsOf('jingtushengxian'),
-  sort: (a, b) => a.key.localeCompare(b.key, 'zh'),
+  sort: (a, b) => dlsxRank(a.key) - dlsxRank(b.key) || a.key.localeCompare(b.key, 'zh'),
   titleFn: o => stem(o.key),
 }));
 
@@ -214,6 +241,22 @@ series.push(makeSeries({
   sort: (a, b) => a.key.localeCompare(b.key, 'zh'),
   titleFn: o => stem(o.key).replace(/（念诵）/, ''),
 }));
+
+for (const o of epsOf('jingtushengxian')) if (dlsxRank(o.key) === 999) warnings.push(`东林圣贤往生未排序（追加在尾部）: ${o.key}`);
+
+// ---- 合并专辑介绍与每集简介 ----
+{
+  const ids = new Set(series.map(s => s.id));
+  const keys = new Set(series.flatMap(s => s.episodes.map(e => e.key)));
+  for (const id of Object.keys(intros.series)) if (!ids.has(id)) warnings.push(`介绍对不上专辑: ${id}`);
+  for (const k of Object.keys(intros.episodes)) if (!keys.has(k)) warnings.push(`简介对不上集: ${k}`);
+  const noNum = new Set(intros.noNum || []);
+  for (const s of series) {
+    if (intros.series[s.id]) s.intro = intros.series[s.id];
+    if (noNum.has(s.id)) s.noNum = true;
+    for (const e of s.episodes) if (intros.episodes[e.key]) e.desc = intros.episodes[e.key];
+  }
+}
 
 // 五桶覆盖率检查
 const covered2 = new Set(series.flatMap(s => s.episodes.map(e => e.key)));
