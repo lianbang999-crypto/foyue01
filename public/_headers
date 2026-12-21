@@ -29,3 +29,10 @@
   Cache-Control: public, max-age=3600, s-maxage=86400
 /qa.json
   Cache-Control: public, max-age=3600, s-maxage=86400
+
+# 霞鹜文楷切片（九色鹿主题）：文件名带内容指纹，改动即换名，可放心长缓存
+/fonts/wenkai/*
+  Cache-Control: public, max-age=31536000, immutable
+# 切片目录表：重跑 build-font-subset.py 时才变
+/fonts/wenkai.css
+  Cache-Control: public, max-age=86400, s-maxage=604800
