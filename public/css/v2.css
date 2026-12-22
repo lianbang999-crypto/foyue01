@@ -55,14 +55,14 @@ html[data-fz="xl"] { font-size: 19px; }
 
 /* —— 导航：手机底部五格 —— */
 .bottom-nav .rail-brand { display: none; }
-/* 正中「莲宝」：朱砂圆底 + 线描气泡含莲（设计稿：圆 46、凸出 17）；选中时字变朱砂、下有圆点 */
+/* 正中「莲宝」：朱砂圆底 + 一笔莲苞（与莲宝 app 图示方案 D 同形；圆 46、凸出 17）；选中时字变朱砂、下有圆点 */
 .bottom-nav .lb-ic {
   width: 46px; height: 46px; border-radius: 50%; flex: none;
   display: flex; align-items: center; justify-content: center;
   background: var(--accent); color: var(--on-accent);
   margin-top: -22px; box-shadow: 0 0 0 4px var(--card-solid), 0 3px 10px rgba(80, 30, 10, 0.18);
 }
-.bottom-nav a.nav-lb svg { width: 28px; height: 28px; }
+.bottom-nav a.nav-lb svg { width: 30px; height: 32px; }
 .bottom-nav a.nav-lb.on > span:last-child { color: var(--accent); }
 .bottom-nav a { min-width: 0; flex: 1; font-size: 0.86rem; gap: 4px; padding: 6px 2px 4px; position: relative; color: var(--ink-cap); }
 .bottom-nav a svg { width: 24px; height: 24px; }
@@ -361,7 +361,7 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   .bottom-nav .rail-brand { display: flex; margin-bottom: 10px; }
   .bottom-nav .rail-brand .rb-t { display: none; }
   .bottom-nav .lb-ic { width: 38px; height: 38px; margin-top: 0; box-shadow: none; }
-  .bottom-nav a.nav-lb svg { width: 22px; height: 22px; }
+  .bottom-nav a.nav-lb svg { width: 24px; height: 26px; }
   main { max-width: 860px; padding: 24px 36px 40px; }
   main { padding-bottom: 40px !important; }
   footer { padding-bottom: 30px; }
@@ -392,7 +392,7 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   .rb-t strong { font-size: 1.2rem; letter-spacing: 0.1em; color: var(--ink); }
   .rb-t small { font-size: 0.78rem; color: var(--ink-cap); }
   .bottom-nav .lb-ic { width: 34px; height: 34px; margin-left: -6px; }
-  .bottom-nav a.nav-lb svg { width: 20px; height: 20px; }
+  .bottom-nav a.nav-lb svg { width: 22px; height: 24px; }
   main { max-width: 1180px; padding: 36px 48px 120px; }
   /* 电脑：底部固定播放条（通栏） */
   #mini.collapsed { left: 240px; right: 0; bottom: 0 !important; border-radius: 0; border-width: 1px 0 0; box-shadow: none; }

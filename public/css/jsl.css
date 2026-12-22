@@ -181,3 +181,6 @@ body[data-skin="jsl"] .arch-waves { background-image: url("/img/jsl/arch-waves.w
 body[data-skin="jsl"] .arch-cart { background-image: url("/img/jsl/arch-cart.webp"); }
 body[data-skin="jsl"] .empty-art { display: block; width: 120px; height: 140px; margin: 18px auto 8px; background-position: center; background-size: contain; background-repeat: no-repeat; }
 .empty-art { display: none; }
+
+/* 底栏正中莲宝钮：与印一样，深浅色都用朱砂底、壁白莲苞 */
+body[data-skin="jsl"] .bottom-nav .lb-ic { background: #C1340F; color: #FAF6EE; }
