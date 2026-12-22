@@ -334,6 +334,8 @@
         <button id="btnChapList">目 录</button>
       </div>
     </nav>
+    <!-- 电脑宽屏右栏：本篇第几、读到几成、本书目录、字号、下一篇（设计稿 电脑4） -->
+    <aside class="rd-rail" id="rdRail" aria-label="本书目录与阅读设置" hidden></aside>
     <!-- 底部阅读列：字号 + 读到几成（沉浸阅读时站头底栏都收起，只留这一条） -->
     <div class="rd-foot" id="rdFoot">
       <button class="rf-aa" id="btnRdFootAa" aria-label="阅读设置"><b>Aa</b> 字号 <span id="rdFsName">大</span></button>
@@ -544,11 +546,22 @@
     <button class="dock-info" id="miniTitles" aria-label="展开播放器">
       <span class="mini-series" id="miniSeries"></span>
       <span class="mini-ep" id="miniEp"></span>
+      <span class="dock-time" id="dockTime"></span>
     </button>
+    <!-- 电脑宽屏的底部播放条才出现：后退 15 秒、上一集（播放钮居中）下一集、前进 15 秒，右侧语速、定时、展开 -->
+    <button class="dk" data-dk="btnBack15" aria-label="后退15秒"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 8.5-8.5 9.2 9.2 0 0 0-6.4 2.6L3.5 8"/><path d="M3.5 3.4v4.6h4.6"/></svg><b>15</b></button>
+    <button class="dk" data-dk="btnPrevEp" id="dkPrev" aria-label="上一集"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 6v12H6V6zM18 6v12l-9-6z" fill="currentColor"/></svg></button>
     <button class="mini-pp" id="btnMiniPlaySm" aria-label="播放/暂停">
       <svg aria-hidden="true" class="ic-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>
       <svg aria-hidden="true" class="ic-pause" viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg>
     </button>
+    <button class="dk" data-dk="btnNextEp" id="dkNext" aria-label="下一集"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 6v12h2V6zM6 6l9 6-9 6z" fill="currentColor"/></svg></button>
+    <button class="dk" data-dk="btnFwd15" aria-label="前进15秒"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-8.5-8.5 9.2 9.2 0 0 1 6.4 2.6L20.5 8"/><path d="M20.5 3.4v4.6h-4.6"/></svg><b>15</b></button>
+    <div class="dk-chips">
+      <button class="btn-chip" data-dk="btnRate" id="dkRate" aria-label="语速">语速 <span id="dkRateVal">1.0×</span></button>
+      <button class="btn-chip" data-dk="btnSleep2" id="dkSleep" aria-label="睡眠定时"><span id="dkSleepVal">定时</span></button>
+      <button class="btn-chip" data-dk="btnMiniToggle" aria-label="展开播放器">展开</button>
+    </div>
     <button class="dock-up" id="btnMiniToggle" aria-label="展开播放器">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 14l6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
@@ -845,6 +858,11 @@
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
     </button>
     <img id="posterImg" alt="分享海报">
+    <div class="poster-sizes" id="posterSizes" role="group" aria-label="海报尺寸">
+      <button data-ratio="9:16">9:16 竖图</button>
+      <button data-ratio="4:5">4:5</button>
+      <button data-ratio="1:1">1:1 方图</button>
+    </div>
     <div class="poster-acts">
       <button class="share-act poster-act" id="posterShare" hidden>
         <span class="sa-ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14.5V3.6"/><path d="M8.2 7.2 12 3.5l3.8 3.7"/><path d="M8 10.5H5.5v10h13v-10H16"/></svg></span>

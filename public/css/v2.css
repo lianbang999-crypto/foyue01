@@ -448,3 +448,66 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
 
 .empty-note { text-align: center; color: var(--ink-cap); font-size: 0.95rem; line-height: 1.7; }
 .wk-none { text-align: center; color: var(--ink-cap); padding: 12px 0; }
+
+/* —— 分享海报（2026-12）：尺寸三选一 + 生成中 —— */
+.poster-sizes { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+.poster-sizes button {
+  min-height: 36px; padding: 4px 14px; border-radius: 999px; font-family: inherit; font-size: 0.86rem;
+  border: 1px solid rgba(224, 217, 202, 0.45); background: transparent; color: #e0d9ca; cursor: pointer;
+}
+.poster-sizes button.on { background: #e0d9ca; color: #2E241B; border-color: #e0d9ca; }
+#posterOverlay.busy .poster-box img { opacity: 0.45; }
+#posterOverlay.busy .poster-box::after {
+  content: '海报生成中 …'; position: absolute; left: 0; right: 0; top: 40%; color: #f3ede2; font-size: 0.95rem; letter-spacing: 0.1em;
+}
+.poster-box img:not([src]) { min-height: 50vh; background: rgba(246, 239, 228, 0.08); }
+/* 首页「今日一句」旁的分享 */
+.tl-share {
+  margin-left: 10px; min-height: 32px; padding: 2px 12px; border-radius: 999px; font-family: inherit; font-size: 0.8rem;
+  border: 1px solid var(--line); background: transparent; color: var(--link); cursor: pointer; vertical-align: 1px;
+}
+
+/* —— 电脑宽屏底部播放条：后退15 · 上一集 · 播放 · 下一集 · 前进15，右侧语速 / 定时 / 展开（设计稿 电脑2） —— */
+#mini .dk, #mini .dk-chips, #mini .dock-time { display: none; }
+@media (min-width: 1024px) {
+  body[data-mode="od"] #mini.collapsed .dock-info { flex: 1 1 0; }
+  body[data-mode="od"] #mini.collapsed .dock-time { display: block; font-size: 0.86rem; color: var(--ink-cap); font-variant-numeric: tabular-nums; margin-top: 2px; }
+  body[data-mode="od"] #mini.collapsed .dk {
+    display: inline-flex; flex-direction: column; align-items: center; justify-content: center; position: relative;
+    width: 46px; height: 46px; border: 0; background: transparent; color: var(--ink); cursor: pointer; border-radius: 50%;
+  }
+  body[data-mode="od"] #mini.collapsed .dk svg { width: 24px; height: 24px; }
+  body[data-mode="od"] #mini.collapsed .dk b { position: absolute; font-size: 0.5rem; font-weight: 600; top: 50%; left: 50%; transform: translate(-50%, -35%); }
+  body[data-mode="od"] #mini.collapsed .dk:disabled { opacity: 0.35; cursor: default; }
+  body[data-mode="od"] #mini.collapsed .dk:hover:not(:disabled) { background: var(--soft); }
+  body[data-mode="od"] #mini.collapsed .mini-pp { width: 52px; height: 52px; margin: 0 10px; }
+  body[data-mode="od"] #mini.collapsed .dk-chips { display: flex; flex: 1 1 0; justify-content: flex-end; gap: 10px; }
+  body[data-mode="od"] #mini.collapsed .dk-chips .btn-chip { white-space: nowrap; }
+  body[data-mode="od"] #mini.collapsed .dk-chips .btn-chip.on { color: var(--accent); border-color: var(--accent); }
+  body[data-mode="od"] #mini.collapsed .dk-chips .btn-chip:disabled { opacity: 0.4; }
+  body[data-mode="od"] #mini.collapsed .dock-up { display: none; }
+}
+
+/* —— 电脑宽屏阅读右栏（≥1200）：本篇第几、读到几成、本书目录、字号、下一篇 —— */
+.rd-rail { display: none; }
+@media (min-width: 1200px) {
+  body[data-view="reader"] .rd-rail:not([hidden]) {
+    display: flex; flex-direction: column; position: fixed; top: 0; right: 0; bottom: 0; width: 300px; z-index: 12;
+    padding: 32px 22px 24px; overflow-y: auto; background: var(--card-solid); border-left: 1px solid var(--line);
+  }
+  body[data-view="reader"][data-mode="od"] .rd-rail { bottom: 77px; }
+  body[data-view="reader"]:has(.rd-rail:not([hidden])) main { padding-right: 348px; }
+  body[data-view="reader"]:has(.rd-rail:not([hidden])) .rd-foot { display: none; }
+  .rr-pos { font-size: 1rem; letter-spacing: 0.06em; color: var(--ink); margin: 0 0 12px; }
+  .rr-bar { display: block; height: 5px; border-radius: 3px; background: var(--track); overflow: hidden; }
+  .rr-bar i { display: block; height: 100%; width: 0; background: var(--btn); border-radius: 3px; transition: width 0.2s; }
+  .rr-pct { font-size: 0.86rem; color: var(--ink-cap); margin: 10px 0 18px; }
+  .rr-h { font-size: 0.86rem; color: var(--ink-cap); letter-spacing: 0.08em; margin: 18px 0 8px; }
+  .rr-list { list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow-y: auto; position: relative; }
+  .rr-list a { display: block; padding: 10px 12px; border-radius: 10px; color: var(--ink); text-decoration: none; font-size: 0.95rem; line-height: 1.5; }
+  .rr-list a:hover { background: var(--soft); }
+  .rr-list li.on a { background: var(--soft); color: var(--btn); font-weight: 600; }
+  .rr-fs { display: flex; gap: 8px; }
+  .rr-fs .btn-chip.on { background: var(--btn); color: var(--on-btn); border-color: var(--btn); }
+  .rr-next { margin-top: 22px; text-align: center; }
+}

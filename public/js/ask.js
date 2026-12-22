@@ -7,7 +7,7 @@
 // 繁简转换与海报由外部注入：在此 import 简繁那套，依赖链会绕回 app.js 成环。
 
 import { $, esc, toast, setLS, delLS } from './util.js';
-import { makeQuotePoster, showPoster, trimQuote } from './poster.js';
+import { makeQuotePoster, openPoster, trimQuote } from './poster.js';
 import { bjParts } from './station.js';
 import { announce } from './a11y.js';
 import { askWenchao } from './wenchao.js';
@@ -771,13 +771,16 @@ export function pruneRt() {
 // 分享问答：复用法布施长图（问 + 答 + 依据篇目 + 二维码）
 export function shareAnswer(q, a, sources) {
   const seriesList = [...new Set((sources || []).map((s) => s.series).filter(Boolean))].slice(0, 2);
+  const onlyWc = (sources || []).length && sources.every((s) => s.kind === 'wc');
   const srcLine = seriesList.length
-    ? `—— 依《${seriesList.join('》《')}》讲记开示`
+    ? `—— 依《${seriesList.join('》《')}》${onlyWc ? '' : '讲记开示'}`
     : '—— 依佛乐文库讲记开示';
-  showPoster(makeQuotePoster({
+  openPoster(makeQuotePoster, {
     T: trans(),
+    label: '问莲宝',
     quote: trimQuote(`问：${q}\n\n${a}`, 800),
     srcLine,
     url: `${location.origin}/#wenda`,
-  }));
+    cta: '扫码 问莲宝',
+  });
 }
