@@ -51,10 +51,6 @@ body[data-skin="jsl"] {
 body[data-skin="jsl"] .sky::after { display: none; }   /* 壁白不要宣纸纤维颗粒 */
 body[data-skin="jsl"] :is(button, input, textarea, select) { font-family: var(--serif); }
 
-/* 品牌：朱砂印「佛乐」替下飞天圆章 */
-body[data-skin="jsl"] .lotus { display: none; }
-body[data-skin="jsl"] .seal-fy { display: flex; }
-
 /* 板块标题：九色鹿版不要颜料标布与泥金引线，字放大 */
 body[data-skin="jsl"] .page-title { font-size: 1.62rem; margin: 12px 0 4px; letter-spacing: 0.06em; }
 body[data-skin="jsl"] .page-title::before, body[data-skin="jsl"] .page-title::after { display: none; }

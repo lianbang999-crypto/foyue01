@@ -10,14 +10,14 @@
 }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
 /* —— 品牌标志 ——
-   云纹圆章构图（宽高 1074×1089，近正方）。用底图承载，好按昼夜换两张
-   不同的图，且浏览器只会下用得上的那张。夜烛模式换「夜墨版」：矿彩
-   整体抬明度、保色相，宣纸上沉稳的颜色落到夜色里仍浮得起来。 */
+   2026-12 换标：一笔莲苞（朱砂莲苞 + 石绿地线，与莲宝 app 图示同形，竖长方 520×660）。
+   用底图承载，好按昼夜换两张不同的图，且浏览器只会下用得上的那张；夜烛版两色各提一档明度。
+   生成脚本 scripts/build-lotus-brand.py；改图时把 ?v= 一并加一，免得旧缓存不换。 */
 .lotus {
-  flex: none; display: block; height: 34px; aspect-ratio: 1074 / 1089;
-  background: url("/img/logo-mark.png") center / contain no-repeat;
+  flex: none; display: block; height: 34px; aspect-ratio: 520 / 660;
+  background: url("/img/logo-mark.png?v=lb1") center / contain no-repeat;
 }
-body[data-theme="night"] .lotus { background-image: url("/img/logo-mark-night.png"); }
+body:is([data-theme="night"], [data-theme="jsl-night"]) .lotus { background-image: url("/img/logo-mark-night.png?v=lb1"); }
 .brand-text { display: flex; flex-direction: column; line-height: 1.25; }
 .brand-text strong { font-size: 1.18rem; font-weight: 600; letter-spacing: 0.12em; }
 .brand-text small { font-size: 0.7rem; color: var(--ink-2); letter-spacing: 0.06em; white-space: nowrap; }

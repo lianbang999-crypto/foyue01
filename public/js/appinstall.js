@@ -187,7 +187,7 @@
     ].join(';');
     bar.innerHTML =
       '<span aria-hidden="true" style="flex:0 0 auto;width:34px;height:34px;border-radius:8px;overflow:hidden">'
-      + '<img src="/icon-192.png" alt="" width="34" height="34" style="display:block;width:100%;height:100%"></span>'
+      + '<img src="/icon-192.png?v=lb1" alt="" width="34" height="34" style="display:block;width:100%;height:100%"></span>'
       + '<div style="flex:1 1 auto;min-width:0">' + inner + '</div>';
 
     var close = document.createElement('button');

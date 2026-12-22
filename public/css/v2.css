@@ -154,6 +154,46 @@ body {
 
 .today-line { margin: 0 4px; }
 .today-line figcaption { color: var(--ink-cap); font-size: 0.9rem; letter-spacing: 0.08em; }
+/* 今日法语（设计稿「首页卡片 两种」之卡片一）：左侧朱砂日期块 + 标题与农历 + 圣诞签；法语两行，点开看全文；
+   底行出处在左，前一天 / 后一天 / 收藏 / 分享日历在右 */
+#view-home .today-line {
+  margin: 0; padding: 16px 16px 10px; border-radius: var(--r-card);
+  background: var(--card-solid); border: 1px solid var(--line);
+}
+.fy-top { display: flex; align-items: center; gap: 12px; }
+.fy-date {
+  flex: none; width: 52px; height: 56px; border-radius: 10px; background: var(--c-zhusha, #C1340F); color: #FAF6EE;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
+}
+.fy-date b { font-size: 1.62rem; font-weight: 500; letter-spacing: 0; }
+.fy-date small { font-size: 0.66rem; margin-top: 5px; letter-spacing: 0.05em; opacity: 0.95; }
+.fy-meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.fy-meta .fy-lbl { color: var(--ink-2); font-size: 0.92rem; letter-spacing: 0.08em; }
+.fy-meta .fy-lunar { color: var(--ink-cap); font-size: 0.84rem; }
+.fy-feast { flex: none; align-self: flex-start; color: var(--c-zhusha, #C1340F); font-size: 0.82rem; display: inline-flex; align-items: center; gap: 5px; }
+.fy-feast::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.today-line .fy-q {
+  margin: 12px 0 6px; font-size: 1.06rem; line-height: 1.75; letter-spacing: 0.04em; cursor: pointer;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.today-line .fy-q.open { display: block; -webkit-line-clamp: unset; }
+.fy-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; }
+.fy-foot .tl-src { flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fy-act { flex: 1 1 auto; display: flex; align-items: center; gap: 0; margin-left: -8px; }
+.fy-act .fy-share { margin-left: auto; }
+.fy-nav {
+  width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent;
+  color: var(--ink-cap); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.fy-nav svg { width: 18px; height: 18px; }
+.fy-nav:disabled { opacity: 0.3; cursor: default; }
+.fy-nav:not(:disabled):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.fy-fav.on { color: var(--accent); }
+.fy-fav.on svg { fill: currentColor; }
+.fy-share {
+  margin-left: 4px; min-height: 34px; padding: 2px 4px 2px 8px; border: 0; background: transparent;
+  font-family: inherit; font-size: 0.88rem; color: var(--link); cursor: pointer; white-space: nowrap;
+}
 .today-line blockquote { font-size: 1.08rem; line-height: 1.8; margin: 8px 0 4px; letter-spacing: 0.04em; }
 .tl-src { color: var(--ink-cap); font-size: 0.86rem; text-decoration: none; }
 #homeCards { margin-top: 8px; }
@@ -339,6 +379,17 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
 .wode-row .wr-t small { font-size: 0.8rem; color: var(--ink-cap); }
 .wode-row .wr-val, .wode-row .wr-n { color: var(--ink-cap); font-size: 0.9rem; }
 .wr-seal { font-size: 0.66rem !important; }
+/* 莲宝 App：壁白圆角方块里一笔莲苞（与 app 图示同形） */
+.wr-lotus {
+  width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center;
+  background: #FAF6EE; border: 1px solid var(--line);
+}
+.wr-lotus svg { width: 18px; height: 22px; }
+/* 宽屏侧栏底部的「莲宝 App」外链；手机底栏不显示 */
+.bottom-nav .rail-ext { display: none; }
+.re-ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: #FAF6EE; border: 1px solid var(--line); }
+.re-ic svg { width: 18px; height: 22px; }
+.rail-ext .re-out { font-size: 0.72rem; color: var(--ink-cap); }
 
 /* 直播页：节目单与接下来的「当地」小字 */
 .sched-item time, .next-up li time { display: inline-flex; flex-direction: column; line-height: 1.25; }
@@ -362,6 +413,8 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   .bottom-nav .rail-brand .rb-t { display: none; }
   .bottom-nav .lb-ic { width: 38px; height: 38px; margin-top: 0; box-shadow: none; }
   .bottom-nav a.nav-lb svg { width: 24px; height: 26px; }
+  .bottom-nav a.rail-ext { display: flex; margin-top: auto; min-height: 56px; font-size: 0.74rem; color: var(--ink-cap); text-decoration: none; }
+  .bottom-nav a.rail-ext .re-out { display: none; }
   main { max-width: 860px; padding: 24px 36px 40px; }
   main { padding-bottom: 40px !important; }
   footer { padding-bottom: 30px; }
@@ -393,6 +446,9 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   .rb-t small { font-size: 0.78rem; color: var(--ink-cap); }
   .bottom-nav .lb-ic { width: 34px; height: 34px; margin-left: -6px; }
   .bottom-nav a.nav-lb svg { width: 22px; height: 24px; }
+  .bottom-nav a.rail-ext { font-size: 0.92rem; color: var(--ink-2); }
+  .bottom-nav a.rail-ext .re-out { display: inline; }
+  .bottom-nav .re-ic { margin-left: -4px; }
   main { max-width: 1180px; padding: 36px 48px 120px; }
   /* 电脑：底部固定播放条（通栏） */
   #mini.collapsed { left: 240px; right: 0; bottom: 0 !important; border-radius: 0; border-width: 1px 0 0; box-shadow: none; }
@@ -400,7 +456,7 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   body[data-mode="od"] main { padding-bottom: 120px !important; }
   body[data-view="count"] { padding-left: 0; }
 
-  /* 首页：问候一行 → 宽插画 → 三卡（接着听 / 接着读 / 今日念佛） → 直播 + 今日一句 */
+  /* 首页：问候一行 → 宽插画 → 三卡（接着听 / 接着读 / 今日念佛） → 直播 + 今日法语 */
   #view-home { display: none; }
   body[data-view="home"] #view-home { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 22px; }
   #view-home > .greet, #view-home > .art-banner, #view-home > #homeCards { grid-column: 1 / -1; }
@@ -456,12 +512,15 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   border: 1px solid rgba(224, 217, 202, 0.45); background: transparent; color: #e0d9ca; cursor: pointer;
 }
 .poster-sizes button.on { background: #e0d9ca; color: #2E241B; border-color: #e0d9ca; }
+.poster-sizes button:disabled { opacity: 0.35; cursor: default; }
+.poster-styles { margin-top: 14px; }
+.poster-styles + .poster-sizes { margin-top: 8px; }
 #posterOverlay.busy .poster-box img { opacity: 0.45; }
 #posterOverlay.busy .poster-box::after {
   content: '海报生成中 …'; position: absolute; left: 0; right: 0; top: 40%; color: #f3ede2; font-size: 0.95rem; letter-spacing: 0.1em;
 }
 .poster-box img:not([src]) { min-height: 50vh; background: rgba(246, 239, 228, 0.08); }
-/* 首页「今日一句」旁的分享 */
+/* 首页「今日法语」旁的分享 */
 .tl-share {
   margin-left: 10px; min-height: 32px; padding: 2px 12px; border-radius: 999px; font-family: inherit; font-size: 0.8rem;
   border: 1px solid var(--line); background: transparent; color: var(--link); cursor: pointer; vertical-align: 1px;
