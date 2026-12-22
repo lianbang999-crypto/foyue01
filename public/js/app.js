@@ -576,6 +576,7 @@ function tick() {
       const leftMin = Math.ceil((sleepT.deadline - Date.now()) / 60000);
       $('#sleepVal').textContent = `${leftMin}分`;
       $('#sleepVal2').textContent = `还剩 ${leftMin} 分`;
+      $('#dkSleepVal').textContent = `还剩 ${leftMin} 分`;
       $('#liveSleepVal').textContent = String(leftMin);   // 工具行角标只放数字
     }
   }
@@ -965,6 +966,7 @@ function setSleep(min) {
   $('#btnSleep').classList.toggle('on', min > 0);
   const s2 = $('#sleepVal2');
   if (s2) { s2.textContent = min > 0 ? `定时 ${min}分` : '定时'; $('#btnSleep2').classList.toggle('on', min > 0); }
+  syncDock();
   $('#btnLiveSleep').classList.toggle('on', min > 0);
 }
 
@@ -1135,10 +1137,12 @@ function startOd() {
   $('#plTag').textContent = od.loop ? '佛号' : SHU_CATS.includes(od.cat) ? '有声书' : '听经台';
   $('#miniDur').textContent = fmtMMSS(ep.dur);
   $('#rateVal').textContent = rateLabel(currentRate());
+  syncDock();
   $('#btnRate').disabled = !!od.loop;   // 佛号不变速
   updateScriptBtn();
   $('#btnPrevEp').disabled = od.idx <= 0;
   $('#btnNextEp').disabled = od.idx >= od.list.length - 1;
+  syncDock();
   updateFav();
   updateDownloadBtn();
   refreshLike();
@@ -1154,6 +1158,17 @@ function startOd() {
 function currentRate() {
   const r = Number(localStorage.getItem('fy.rate') || '1');
   return RATES.includes(r) ? r : 1;   // 旧版存过 1.75× / 2×，这一版不再提供，回到原速
+}
+/* 电脑宽屏底部播放条：几颗钮都转按播放器里的同名钮，状态从那里抄过来 */
+function syncDock() {
+  const r = $('#dkRateVal');
+  if (!r) return;
+  r.textContent = $('#rateVal').textContent;
+  $('#dkRate').disabled = $('#btnRate').disabled;
+  $('#dkSleepVal').textContent = $('#sleepVal2').textContent;
+  $('#dkSleep').classList.toggle('on', $('#btnSleep2').classList.contains('on'));
+  $('#dkPrev').disabled = $('#btnPrevEp').disabled;
+  $('#dkNext').disabled = $('#btnNextEp').disabled;
 }
 const rateLabel = (r) => `${Math.round(r * 100) % 10 ? r.toFixed(2) : r.toFixed(1)}×`;
 
@@ -1548,6 +1563,7 @@ async function openWcArticle(id) {
   if (loc) {
     $('#readerPos').textContent = `${loc.idx + 1} / ${loc.items.length}`;
     reader.wcItems = loc.items;
+    reader.wcBook = loc.book.name;
     reader.idx = loc.idx;
     const next = loc.items[loc.idx + 1];
     $('#readerNextCard').innerHTML = next
@@ -1668,6 +1684,7 @@ async function renderReader(title, path, subtitle, html = null) {
   decorateReader(body, subtitle);      // 讲记：收起导入残行、原文加框（不增删子元素，进度与划线不漂移）
   renderRdHead();
   updateRdFoot();
+  renderRdRail();
   applyHighlights();                   // 铺划线记号
   // 恢复上次位置：从「我的划线」进来优先定位划线段；否则段落锚点（换字号/行距/设备不漂移），旧记录退回滚动比例
   // setTimeout 不依赖渲染帧，后台标签也能触发（同深链定位的做法，rAF 会拿到过期布局）
@@ -1725,13 +1742,49 @@ function renderRdHead() {
     : '';
 }
 
+/* 电脑宽屏阅读右栏：本篇第几 / 共几、读到几成、本书目录（当前篇高亮）、字号三档、下一篇。
+   讲记与文钞都有篇目序列；问答页（#qa）没有，右栏不出。窄屏 CSS 收起。 */
+function renderRdRail() {
+  const rail = $('#rdRail');
+  if (!rail) return;
+  const list = reader.wcItems
+    ? reader.wcItems.map((it) => ({ title: it.title, hash: `#wc/${it.id}` }))
+    : reader.chapters ? reader.chapters.map((c) => ({ title: c.title, hash: `#read/${reader.sid}/${c.n}` })) : null;
+  if (!list || !list.length) { rail.hidden = true; rail.innerHTML = ''; return; }
+  const i = reader.idx;
+  const unit = reader.wc ? '篇' : '讲';
+  const next = list[i + 1];
+  const fs = Number(localStorage.getItem('fy.fs')) || FS_DEFAULT;
+  const chip = (id, name, px) => `<button class="btn-chip${Math.abs(px - fs) <= 1 ? ' on' : ''}" data-rail-fs="${px}">${name}</button>`;
+  rail.innerHTML = `
+    <p class="rr-pos">本${unit} · 第 ${i + 1} / ${list.length} ${unit}</p>
+    <span class="rr-bar" aria-hidden="true"><i id="rrBar"></i></span>
+    <p class="rr-pct" id="rrPct">读到 0%</p>
+    <p class="rr-h">${esc(`《${(reader.wcBook || reader.series || '').replace(/^《|》$/g, '')}》目录`)}</p>
+    <ol class="rr-list">${list.map((x, k) => `<li${k === i ? ' class="on" aria-current="page"' : ''}><a href="${x.hash}">${esc(x.title)}</a></li>`).join('')}</ol>
+    <p class="rr-h">字号</p>
+    <div class="rr-fs">${UI_FS.map((f) => chip(f.id, f.name, f.reader)).join('')}</div>
+    ${next ? `<a class="btn-secondary rr-next" href="${next.hash}">下一${unit} ›</a>` : ''}`;
+  rail.hidden = false;
+  const on = rail.querySelector('li.on');   // 只滚右栏自己，不带动整页
+  const ol = rail.querySelector('.rr-list');
+  if (on) ol.scrollTop = Math.max(0, on.offsetTop - ol.clientHeight / 2);
+  updateRdFoot();
+}
+
 function updateRdFoot() {
   const fs = Number(localStorage.getItem('fy.fs')) || FS_DEFAULT;
   let k = 0;
   FONT_SIZES.forEach((v, i) => { if (Math.abs(v - fs) < Math.abs(FONT_SIZES[k] - fs)) k = i; });
   $('#rdFsName').textContent = FS_NAMES[k];
   const max = document.body.scrollHeight - innerHeight;
-  $('#rdPct').textContent = `读到 ${max > 0 ? Math.round(Math.min(1, scrollY / max) * 100) : 0}%`;
+  setReadPct(max > 0 ? Math.min(1, scrollY / max) : 0);
+}
+function setReadPct(f) {
+  const t = `读到 ${Math.round(f * 100)}%`;
+  $('#rdPct').textContent = t;
+  const rp = $('#rrPct');
+  if (rp) { rp.textContent = t; $('#rrBar').style.width = `${Math.round(f * 100)}%`; }
 }
 
 // 滚到某段并闪烁提示（划线回看用）
@@ -3490,6 +3543,7 @@ function bindEvents() {
     if (!seekDragging) {
       $('#miniSeek').value = String(Math.floor((audio.currentTime / ep.dur) * 1000));
       $('#miniCur').textContent = fmtMMSS(audio.currentTime);
+      $('#dockTime').textContent = `${fmtMMSS(audio.currentTime)} / ${fmtMMSS(ep.dur)}`;
       $('#miniLine').style.width = `${Math.min(100, (audio.currentTime / ep.dur) * 100)}%`;
     }
     if (Date.now() - lastSaved > 5000) { saveProgress(); lastSaved = Date.now(); }
@@ -3610,6 +3664,15 @@ function bindEvents() {
   const openRdSet = () => { renderRdSetSheet(); openCntSheet('rdset', '阅读设置'); };
   $('#btnRdSet').addEventListener('click', openRdSet);
   $('#btnRdFootAa').addEventListener('click', openRdSet);
+  // 右栏字号：与「我的 → 字号」同三档，只换阅读正文
+  $('#rdRail').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rail-fs]');
+    if (!b) return;
+    setLS('fy.fs', b.dataset.railFs);
+    applyReaderPrefs();
+    updateRdFoot();
+    $('#rdRail').querySelectorAll('[data-rail-fs]').forEach((x) => x.classList.toggle('on', x === b));
+  });
   $('#rdHead').addEventListener('click', (e) => {
     const b = e.target.closest('[data-listen-this]');
     if (!b) return;
@@ -3771,7 +3834,7 @@ function bindEvents() {
     const max = document.body.scrollHeight - innerHeight;
     // 阅读进度线即时走，进度记忆去抖存
     $('#readLine').style.width = `${max > 0 ? Math.min(100, (scrollY / max) * 100) : 0}%`;
-    $('#rdPct').textContent = `读到 ${max > 0 ? Math.round(Math.min(1, scrollY / max) * 100) : 0}%`;
+    setReadPct(max > 0 ? Math.min(1, scrollY / max) : 0);
     $('#btnTop').hidden = scrollY < innerHeight * 1.5;   // 读深了才出现回顶按钮
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(saveReadPos, 400);
@@ -4511,6 +4574,10 @@ function bindEvents() {
   };
   $('#btnMiniPlay').addEventListener('click', togglePlay);
   $('#btnMiniPlaySm').addEventListener('click', togglePlay);
+  $('#mini .dock').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dk]');
+    if (b && !b.disabled) { $('#' + b.dataset.dk).click(); syncDock(); }
+  });
   $('#btnBack15').addEventListener('click', () => { audio.currentTime = Math.max(0, audio.currentTime - 15); });
   $('#btnFwd15').addEventListener('click', () => { audio.currentTime = audio.currentTime + 15; });
   $('#btnRate').addEventListener('click', () => {
@@ -4518,6 +4585,7 @@ function bindEvents() {
     setLS('fy.rate', String(next));
     audio.playbackRate = next;
     $('#rateVal').textContent = rateLabel(next);
+    syncDock();
     toast(`语速 ${rateLabel(next)}`);
   });
   const cycleSleep = () => setSleep(SLEEP_MINS[(SLEEP_MINS.indexOf(sleepT.min) + 1) % SLEEP_MINS.length]);
