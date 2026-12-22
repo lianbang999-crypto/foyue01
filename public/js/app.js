@@ -20,7 +20,7 @@ import {
 } from './sync.js';
 import { WEEK } from './const.js';
 import {
-  makePoster, makeLivePoster, makeQuotePoster, makeCountPoster, showPoster, revokePoster,
+  makePoster, makeLivePoster, makeQuotePoster, makeCountPoster, openPoster, setPosterRatio, posterDate, revokePoster,
   trimQuote, resetPoster, posterToBlob,
 } from './poster.js';
 import {
@@ -730,7 +730,7 @@ function buildHome() {
     `<a class="tile ${t.cls}" href="${t.href}"><span class="tile-ic">${tileSvg(t.ic)}</span><strong>${t.name}</strong><em>${esc(t.sub)}</em></a>`).join('');
 
   const [line, from, href] = todayLine();
-  $('#todayLine').innerHTML = `<figcaption>今日一句</figcaption><blockquote>${esc(line)}</blockquote><a class="tl-src" href="${href}">${esc(from)}<span aria-hidden="true"> ›</span></a>`;
+  $('#todayLine').innerHTML = `<figcaption>今日一句<button class="tl-share" data-share-today aria-label="把今日一句做成海报分享">分享</button></figcaption><blockquote>${esc(line)}</blockquote><a class="tl-src" href="${href}">${esc(from)}<span aria-hidden="true"> ›</span></a>`;
 
   // 接着听（主按钮）/ 接着读（次按钮）：有足迹才出现；新访客给一个「开始听经」
   let html = '';
@@ -2918,7 +2918,10 @@ function playerShare() {
     text: `与您分享《${od.title}》${ep.title}`,
     quote: (catalog.series.find((x) => x.id === od.seriesId)?.intro || SERIES_INTROS[od.seriesId] || '').slice(0, 76),
     url: `${location.origin}/series/${encodeURIComponent(od.seriesId)}/${od.idx + 1}`,
-    cta: '扫二维码 听经闻法',   // 二维码下方一行，极简不落品牌
+    cta: '扫码 一同恭听',
+    label: '我正在听',
+    // 海报上的全集进度：听到第几讲 / 全集几讲
+    prog: { frac: (od.idx + 1) / od.list.length, line: `一同恭听，全集 ${od.list.length} ${od.cat === '讲经' || od.cat === '讲座' ? '讲' : '集'}` },
   };
 }
 
@@ -2932,7 +2935,8 @@ function readerShare() {
     text: `与您分享《${reader.series}》${reader.title}`,
     quote: firstP.slice(0, 76),
     url: location.origin + (reader.sharePath || '/' + reader.shareHash),
-    cta: '扫二维码 恭读原文',
+    cta: '扫码 恭读原文',
+    label: '我正在读',
   };
 }
 
@@ -2975,6 +2979,8 @@ function liveShare() {
       elapsed: Math.max(0, Math.min(ep.dur, stationNow() - liveItem.start)),
       dur: ep.dur,
       online: liveOnlineN,   // 真实在线数，0 不上海报
+      // 海报「接下来」：后三档节目（北京时间）
+      next: station.liveAt(stationNow(), 3).next.map((x) => ({ time: fmtClock(x.start), title: `《${x.ep.seriesTitle.replace(/^《|》$/g, '')}》${x.ep.title}` })),
     } : null,
   };
 }
@@ -3406,6 +3412,16 @@ function bindEvents() {
 
   // 续听卡（首页 / 足迹弹层共用 resumeListen 模块函数）
   $('#homeCards').addEventListener('click', (e) => { if (e.target.closest('[data-resume-listen]')) resumeListen(); });
+  // 今日一句：做成海报分享（9:16，带出处与农历日期，二维码指到原文）
+  $('#todayLine').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-share-today]')) return;
+    const [line, from, href] = todayLine();
+    sharePayload = {
+      title: '今日一句', label: '今日一句', quote: line, srcLine: `—— ${from}`, date: posterDate(nowMs()),
+      text: `今日一句：${line}（${from}）`, url: `${location.origin}/${href}`, cta: '扫码 读原文',
+    };
+    openPoster(makeQuotePoster, posterPayload(sharePayload));
+  });
 
   // 同修在此：发送留言 + 轻触法名改名
   $('#btnCmtSend').addEventListener('click', sendCmt);
@@ -4128,7 +4144,7 @@ function bindEvents() {
   });
   $('#btnHxShare').addEventListener('click', () => {
     sharePayload = countShare();
-    showPoster(makeCountPoster(posterPayload(sharePayload)));
+    openPoster(makeCountPoster, posterPayload(sharePayload));
   });
 
   // 定课圆满层：轻触返回，或转入回向
@@ -4213,7 +4229,7 @@ function bindEvents() {
     const base = readerShare();
     if (!base || !quoteText) return;
     sharePayload = { ...base, quote: quoteText };
-    showPoster(makeQuotePoster(posterPayload(sharePayload)));
+    openPoster(makeQuotePoster, posterPayload(sharePayload));
     window.getSelection()?.removeAllRanges();
   });
   $('#shareX').addEventListener('click', () => { $('#shareSheet').hidden = true; });
@@ -4232,7 +4248,7 @@ function bindEvents() {
     if (!sharePayload) return;
     // 直播分享走专版海报（带当下播放内容与进度），其余走通用版
     const pp = posterPayload(sharePayload);
-    showPoster(pp.kind === 'live' ? makeLivePoster(pp) : makePoster(pp));
+    openPoster(pp.kind === 'live' ? makeLivePoster : makePoster, pp);
   });
   const closePoster = () => {
     $('#posterOverlay').hidden = true;
@@ -4241,6 +4257,11 @@ function bindEvents() {
     resetPoster();      // 作废在途回调，免得它给已关闭的预览挂上 src 又钉住一个 blob
   };
   $('#posterClose').addEventListener('click', closePoster);
+  // 海报尺寸：9:16（朋友圈、小红书竖图）/ 4:5 / 1:1
+  $('#posterSizes').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ratio]');
+    if (b) setPosterRatio(b.dataset.ratio);
+  });
   $('#posterOverlay').addEventListener('click', (e) => { if (e.target === $('#posterOverlay')) closePoster(); });
   // 分享至社交软件：走系统分享面板（微信等均在其中）；不支持的环境按钮不显示
   $('#posterShare').addEventListener('click', () => {

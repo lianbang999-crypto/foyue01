@@ -448,3 +448,21 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
 
 .empty-note { text-align: center; color: var(--ink-cap); font-size: 0.95rem; line-height: 1.7; }
 .wk-none { text-align: center; color: var(--ink-cap); padding: 12px 0; }
+
+/* —— 分享海报（2026-12）：尺寸三选一 + 生成中 —— */
+.poster-sizes { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+.poster-sizes button {
+  min-height: 36px; padding: 4px 14px; border-radius: 999px; font-family: inherit; font-size: 0.86rem;
+  border: 1px solid rgba(224, 217, 202, 0.45); background: transparent; color: #e0d9ca; cursor: pointer;
+}
+.poster-sizes button.on { background: #e0d9ca; color: #2E241B; border-color: #e0d9ca; }
+#posterOverlay.busy .poster-box img { opacity: 0.45; }
+#posterOverlay.busy .poster-box::after {
+  content: '海报生成中 …'; position: absolute; left: 0; right: 0; top: 40%; color: #f3ede2; font-size: 0.95rem; letter-spacing: 0.1em;
+}
+.poster-box img:not([src]) { min-height: 50vh; background: rgba(246, 239, 228, 0.08); }
+/* 首页「今日一句」旁的分享 */
+.tl-share {
+  margin-left: 10px; min-height: 32px; padding: 2px 12px; border-radius: 999px; font-family: inherit; font-size: 0.8rem;
+  border: 1px solid var(--line); background: transparent; color: var(--link); cursor: pointer; vertical-align: 1px;
+}
