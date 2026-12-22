@@ -90,7 +90,7 @@ body[data-view="wenda"][data-mode="od"] .ask-dock { padding-bottom: calc(82px + 
 .thinking b { font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 @keyframes thinkBreath { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.9; } }
 /* 作答中：末尾一道朱砂笔锋，像笔停在纸上 */
-.caret {
+span.caret {   /* 只管答案里的打字光标；念佛页功课名旁的 svg 也叫 caret，别染成方块 */
   display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -0.15em;
   background: var(--accent); animation: caretBlink 1s steps(2, start) infinite;
 }

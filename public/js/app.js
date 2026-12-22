@@ -446,8 +446,8 @@ async function route() {
   else if (h.startsWith('#read/')) { view = 'reader'; openChapter(h.slice(6)); tab = reader.backHash === '#wenda' ? 'wenda' : 'wenku'; }
   else if (h.startsWith('#wc/')) { view = 'reader'; openWcArticle(h.slice(4)); tab = reader.backHash === '#wenda' ? 'wenda' : 'wenku'; }
   else if (h.startsWith('#qa/')) { view = 'reader'; openQa(Number(h.slice(4))); tab = 'wenda'; }
-  else if (h.startsWith('#count')) { view = 'count'; tab = 'nianfo'; renderCount(); }
-  else if (h.startsWith('#wode') || h.startsWith('#nianfo')) { view = 'wode'; tab = 'wode'; renderWode(); }
+  else if (h.startsWith('#count') || h.startsWith('#nianfo')) { view = 'count'; tab = 'nianfo'; renderCount(); }   // 旧链接 #nianfo 指念佛
+  else if (h.startsWith('#wode')) { view = 'wode'; tab = 'wode'; renderWode(); }
   else if (h.startsWith('#wenda')) { view = 'wenda'; tab = 'wenda'; }
   // 计数器页：刷新工具态并按需申请屏幕常亮；离开则释放
   if (view === 'count') {
