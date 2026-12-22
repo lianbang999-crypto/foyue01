@@ -262,7 +262,9 @@ export function fmtClock(t) { // 电台秒数 → "HH:MM"（北京时间）
 }
 
 export function fmtDur(sec) { // 秒 → "1小时23分" / "45分钟"
-  const h = Math.floor(sec / H), m = Math.round((sec % H) / 60);
+  // 先按分钟取整再拆时分：1:59:40 该是「2小时」，不是「1小时60分」
+  const total = Math.round(sec / 60);
+  const h = Math.floor(total / 60), m = total % 60;
   if (h && m) return `${h}小时${m}分`;
   if (h) return `${h}小时`;
   return `${m}分钟`;

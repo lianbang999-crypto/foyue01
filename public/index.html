@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>佛乐 · 净土法音</title>
-<meta name="description" content="佛乐：净土法音道场。听经台、有声书、佛号念诵、讲记阅读、念佛计数、问法答疑。">
+<meta name="description" content="佛乐：净土法音道场。听经台、有声书、佛号念诵、讲记与印光大师文钞阅读、念佛计数、问莲宝答疑。">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
 <link rel="canonical" href="https://foyue.org/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="佛乐 · 净土法音">
-<meta property="og:description" content="净土法音道场：听经台、有声书、佛号念诵、讲记阅读、念佛计数与问法答疑。">
+<meta property="og:description" content="净土法音道场：听经台、有声书、佛号念诵、讲记阅读、念佛计数与问莲宝答疑。">
 <meta property="og:url" content="https://foyue.org/">
 <meta property="og:site_name" content="佛乐 · 净土法音">
 <meta property="og:locale" content="zh_CN">
@@ -18,7 +18,7 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="佛乐 · 净土法音">
-<meta name="twitter:description" content="净土法音道场：听经、阅读、念佛与问法。">
+<meta name="twitter:description" content="净土法音道场：听经、阅读、念佛与问莲宝。">
 <meta name="twitter:image" content="https://foyue.org/img/og-cover.png">
 <script type="application/ld+json">
 {
@@ -76,11 +76,29 @@
      分开下发要多传 9.4 KB（各自压缩丢了跨文件的重复模式），
      而 CSS 阻塞渲染，慢网下这些字节就是白屏时间。拼装顺序见 worker/css.js。 -->
 <link rel="stylesheet" href="/css/all.css">
+<script>
+/* 首帧就定好主题：九色鹿是新访客的默认，深浅随系统。逻辑与 app.js 的 applyThemePref 一致，
+   这里只为免去「先纸墨后九色鹿」那一下闪色。文楷字体表也只在九色鹿时才挂上。 */
+(function () {
+  var v = null; try { v = localStorage.getItem('fy.theme'); } catch (e) {}
+  if (!v) v = 'jsl';
+  var dk = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+  var t = v === 'jsl' ? (dk ? 'jsl-night' : 'jsl') : v === 'jsl-day' ? 'jsl' : v === 'jsl-night' ? 'jsl-night' : null;
+  if (t) {
+    document.documentElement.dataset.skin = 'jsl';
+    document.documentElement.dataset.theme0 = t;
+    var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/fonts/wenkai.css'; l.id = 'wkFont';
+    document.head.appendChild(l);
+  }
+})();
+</script>
 <script src="/js/qrcode.js" defer></script><!-- 二维码生成（MIT，分享海报用） -->
 <script src="/js/appinstall.js" defer></script><!-- 安卓离线应用：下载引导与版本提示 -->
 <script src="/js/analytics.js?v=20261009-stats1" defer></script>
 </head>
 <body data-theme="day" data-view="home" data-tab="home" data-seg="ting" data-mode="live">
+<script>/* 首帧就挂上九色鹿（见 head 里那段）；讲记真实路径页由 Worker 直出正文，也不先闪一下纸墨 */
+(function (h, b) { if (h.dataset.theme0) { b.dataset.theme = h.dataset.theme0; b.dataset.skin = 'jsl'; } })(document.documentElement, document.body);</script>
 
 <a class="skip-link" href="#main">跳到主内容</a>
 
@@ -88,88 +106,69 @@
 
 <header class="top">
   <a class="brand" href="#home">
-    <!-- 佛乐标志：飞天伎乐持排箫，莲花出水，法音流布（foyue.org 品牌标识）。
-         用底图而非 <img>，好按昼夜换图且只下其中一张；名字由右侧「佛乐」承担 -->
+    <!-- 纸墨主题：飞天伎乐圆章；九色鹿主题：朱砂白文印「佛乐」（CSS 按主题二选一） -->
     <span class="lotus" aria-hidden="true"></span>
+    <span class="seal seal-fy" aria-hidden="true"><i>佛</i><i>乐</i></span>
     <span class="brand-text">
       <strong>佛乐</strong>
       <small>净土法音</small>
     </span>
   </a>
-  <nav class="tabs" aria-label="页面切换">
-    <a href="#home" data-tab="home">首页</a>
-    <a href="#ting" data-tab="ting">听经</a>
-    <a href="#wenku" data-tab="wenku">阅读</a>
-    <a href="#wode" data-tab="wode">我的</a>
-  </nav>
-  <a class="ask-btn" href="#wenda" data-tab="wenda" aria-label="问法">
-    <!-- 问法：圆话泡 + 问号（一望即「问」，与留言的方话泡区分） -->
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M3 16.5a9 9 0 1 1 3.9 3.9l-4.4 1.3a.8.8 0 0 1-1-1z"/>
-      <path d="M9.3 9.2a2.8 2.8 0 0 1 5.4.9c0 1.9-2.8 2.8-2.8 2.8"/>
-      <path d="M12 16.9h.01" stroke-width="2.2"/>
-    </svg>
-    <span>问法</span>
-  </a>
 </header>
 
 <main id="main" tabindex="-1">
 
-  <!-- 首页：今日修行案头 -->
+  <!-- 首页（2026-12 改版）：问候与日期 → 插画横幅 → 直播一行 → 三色入口 → 今日一句 → 接着听 -->
   <section id="view-home" class="view">
-    <h2 class="page-title">今日</h2>
-    <p class="page-note" id="homeDate"></p>
+    <div class="greet">
+      <p class="g-hi" id="homeHi">早安</p>
+      <h2 class="g-date" id="homeDate">今天</h2>
+      <p class="g-sub" id="homeLunar"></p>
+    </div>
+    <!-- 九色鹿长卷插画（只作插画，不可点；纸墨主题不显示） -->
+    <div class="art-banner art-home" aria-hidden="true"></div>
 
-    <!-- 正在播出：卡面进直播页，右侧莲台钮就地起播（不必先跳页），底缘细线即本集进度 -->
-    <div class="home-live">
-      <a class="hl-body" href="#live">
+    <!-- 正在播出：整行进直播页（进页即起播）；底缘细线即本集已播进度 -->
+    <a class="home-live" href="#live">
+      <span class="hl-body">
         <span class="hl-top">
           <span class="live-dot" aria-hidden="true"></span>
           <span class="hl-now">直播中</span>
-          <span class="hl-block" id="hlBlock"></span>
+          <strong class="hl-series" id="hlSeries">正在接通电台 …</strong>
+          <em class="hl-ep" id="hlEp"></em>
         </span>
-        <strong class="hl-series" id="hlSeries">正在接通电台 …</strong>
-        <em class="hl-ep" id="hlEp"></em>
-      </a>
-      <button class="hl-play" id="btnHomeLive" aria-label="播放或暂停直播">
-        <svg aria-hidden="true" class="ic-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>
-        <svg aria-hidden="true" class="ic-pause" viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg>
-      </button>
-      <span class="hl-line" aria-hidden="true"><i id="hlFill"></i></span>
-    </div>
-
-    <!-- 莲宝：佛乐的新安卓应用（lotus.foyue.org）。旧安卓应用不再更新；苹果手机上没有，由 appinstall.js 收起 -->
-    <a class="home-card lotus-promo" id="homeLotus" href="https://lotus.foyue.org" hidden>
-      <img class="lp-art" src="/img/lotus-promo.png" alt="" width="64" height="64" loading="lazy">
-      <span class="lp-body">
-        <span class="hc-label">莲宝 · 新的安卓应用</span>
-        <strong>念佛、读经、听经、记事</strong>
-        <em>免费 · 资料留在手机上</em>
+        <span class="hl-when" id="hlBlock"></span>
       </span>
-      <span class="hc-go">下载 ›</span></a>
+      <span class="hl-go">同闻<span aria-hidden="true"> ›</span></span>
+      <span class="hl-line" aria-hidden="true"><i id="hlFill"></i></span>
+    </a>
 
-    <!-- 目录未到时的骨架，buildHome 一到即覆盖，避免首屏跳动 -->
-    <div id="homeCards">
-      <div class="home-skel" aria-hidden="true">
-        <span class="sk-door"></span><span class="sk-door"></span>
-        <span class="sk-door"></span><span class="sk-door"></span>
-      </div>
-    </div>
+    <!-- 三色入口：听经 / 念佛 / 阅读，各带自己的进度（buildHome 填） -->
+    <nav class="tiles" id="homeTiles" aria-label="板块入口"></nav>
 
+    <div class="bloom-rule" aria-hidden="true"></div>
+
+    <!-- 今日一句：按北京日期从下面的句库里确定性取一句（句子均出自站内讲记与文钞原文） -->
+    <figure class="today-line" id="todayLine"></figure>
+
+    <!-- 接着听 / 接着读：有足迹才出现 -->
+    <div id="homeCards"></div>
   </section>
 
   <!-- 听经：听经台 / 有声书 / 佛号 -->
   <section id="view-ting" class="view">
-    <h2 class="page-title">听经</h2>
+    <div class="vh"><h2 class="page-title">听经</h2></div>
+    <p class="page-note vh-note">大安法师讲经 · 有声书 · 佛号</p>
     <div class="seg-row" role="tablist" aria-label="听经栏目">
-      <a href="#ting" data-seg="ting">听经台</a>
+      <a href="#ting" data-seg="ting">讲经</a>
       <a href="#shu" data-seg="shu">有声书</a>
       <a href="#fohao" data-seg="fohao">佛号</a>
+      <a href="#live" data-seg="live">直播</a>
     </div>
 
     <div class="search-wrap">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M15.8 15.8 20 20"/></svg>
-      <input id="tingSearch" type="search" placeholder="搜索系列与集名 …" aria-label="搜索听经内容" autocomplete="off">
+      <input id="tingSearch" type="search" placeholder="搜索经名、讲题或第几讲" aria-label="搜索听经内容" autocomplete="off">
     </div>
     <div id="searchResults" hidden></div>
 
@@ -201,12 +200,18 @@
     <p class="page-note" id="seriesMeta"></p>
     <p class="series-intro" id="seriesIntro" hidden></p>
     <div id="seriesResume"></div>
+    <div class="ep-filter" id="epFilter" role="tablist" aria-label="筛选">
+      <button data-epf="all" class="on">全部</button>
+      <button data-epf="todo">没听完</button>
+      <button data-epf="done">已听完</button>
+    </div>
     <ol class="ep-list" id="epList"></ol>
   </section>
 
   <!-- 直播（从听经台进入的栏目） -->
   <section id="view-live" class="view">
     <button class="back-btn" data-back="#ting"><span aria-hidden="true">‹</span> 返回听经</button>
+    <div class="art-banner art-live" aria-hidden="true"></div>
     <p class="now-date" id="nowDate"></p>
     <div class="live-card">
       <p class="block-chip"><span class="live-dot" aria-hidden="true"></span><span id="blockName"></span></p>
@@ -262,26 +267,42 @@
         <button id="btnTomorrow">明日</button>
       </div>
     </div>
-    <p class="page-note">时间均为北京时间 · 长课不中断，时段起止略有浮动</p>
+    <p class="page-note" id="schedNote">时间均为北京时间 · 长课不中断，时段起止略有浮动</p>
     <div id="schedList"></div>
   </section>
 
-  <!-- 阅读（讲记阅读站） -->
+  <!-- 文库（2026-12 改版）：大安法师文库与印光大师文钞合一。
+       文钞数据取自同门 wenchao 站，经本站 /wc/data/ 同源转取（见 worker/index.js） -->
   <section id="view-wenku" class="view">
     <div id="wkHome">
-      <h2 class="page-title">阅读</h2>
-      <!-- 收《净土五经》原文之后，此处不能再一概称「讲记」 -->
-      <p class="page-note"><span id="wkSeriesCount"></span> 部 · <span id="wkChapterCount"></span> 篇 · 净土经典与大安法师讲经实录</p>
-      <div class="wk-search"><input id="wkSearch" type="search" maxlength="30" placeholder="搜索篇目 …" aria-label="搜索篇目"></div>
+      <div class="vh"><h2 class="page-title">文库</h2></div>
+      <p class="page-note vh-note">文钞与讲记合一 · 进度、收藏、字号共用</p>
+      <div class="wk-search"><input id="wkSearch" type="search" maxlength="30" placeholder="搜篇名或原文字句" aria-label="搜索篇目"></div>
       <ol class="ep-list" id="wkSearchResults" hidden></ol>
       <div id="wkResume"></div>
-      <div class="lib-grid" id="wkGrid"></div>
+      <div class="bloom-rule" aria-hidden="true"></div>
+      <section class="shelf" id="wcShelf">
+        <h3 class="shelf-h"><span>印光大师文钞</span><small id="wcMeta">文白对照</small></h3>
+        <ol class="flower-list" id="wcBooks"><li class="fl-skel">文钞目录载入中 …</li></ol>
+      </section>
+      <section class="shelf">
+        <h3 class="shelf-h"><span>大安法师文库</span><small><span id="wkSeriesCount"></span> 部 · <span id="wkChapterCount"></span> 篇</small></h3>
+        <div class="lib-grid" id="wkGrid"></div>
+      </section>
     </div>
     <div id="wkSeries" hidden>
-      <button class="back-btn" data-back="#wenku"><span aria-hidden="true">‹</span> 返回阅读</button>
+      <button class="back-btn" data-back="#wenku"><span aria-hidden="true">‹</span> 返回文库</button>
       <h2 id="wkSeriesName"></h2>
       <p class="page-note" id="wkSeriesMeta"></p>
+      <div id="wkSeriesAudio"></div>
       <ol class="ep-list" id="wkChapList"></ol>
+    </div>
+    <!-- 文钞一部书：卷 → 类 → 篇 -->
+    <div id="wcBook" hidden>
+      <button class="back-btn" data-back="#wenku"><span aria-hidden="true">‹</span> 返回文库</button>
+      <h2 id="wcBookName"></h2>
+      <p class="page-note" id="wcBookMeta"></p>
+      <div id="wcBookBody"></div>
     </div>
   </section>
 
@@ -304,6 +325,7 @@
       </div>
       <div class="read-line" aria-hidden="true"><i id="readLine"></i></div>
     </div>
+    <div class="rd-head" id="rdHead"></div>
     <article class="reader" id="readerBody"></article>
     <nav class="reader-nav">
       <div id="readerNextCard"></div>
@@ -312,35 +334,31 @@
         <button id="btnChapList">目 录</button>
       </div>
     </nav>
+    <!-- 底部阅读列：字号 + 读到几成（沉浸阅读时站头底栏都收起，只留这一条） -->
+    <div class="rd-foot" id="rdFoot">
+      <button class="rf-aa" id="btnRdFootAa" aria-label="阅读设置"><b>Aa</b> 字号 <span id="rdFsName">大</span></button>
+      <span class="rf-pct" id="rdPct">读到 0%</span>
+    </div>
     <button id="btnTop" class="top-fab" hidden aria-label="回到顶部">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14.5 12 8.5l6 6"/></svg>
     </button>
   </section>
 
-  <!-- 我的：修行概览 + 足迹/收藏 + 通用设置（计数细节归念佛计数器） -->
+  <!-- 我的（2026-12 改版）：页首插画 → 三格统计 → 小花列表（足迹、往问、收藏、已下载、念佛记录…） -->
   <section id="view-wode" class="view">
-    <h2 class="page-title">我的</h2>
-
-    <!-- 修行概览：定课进度环 + 今日/累计/连续 -->
-    <a class="wode-hero" href="#count" aria-label="进入念佛计数">
-      <div class="wh-ring" aria-hidden="true">
-        <svg aria-hidden="true" viewBox="0 0 76 76">
-          <circle class="whr-bg" cx="38" cy="38" r="32" fill="none" stroke-width="5"/>
-          <circle class="whr-fg" id="whRing" cx="38" cy="38" r="32" fill="none" stroke-width="5"
-            stroke-linecap="round" transform="rotate(-90 38 38)"/>
-        </svg>
-        <div class="wh-num"><strong id="whToday">0</strong><small>今日</small></div>
-      </div>
-      <div class="wh-main">
-        <strong id="wcName"></strong>
-        <em id="wcProgress"></em>
-        <small id="whStats"></small>
-      </div>
-      <span class="hc-go">去计数<span aria-hidden="true"> ›</span></span>
-    </a>
+    <div class="art-banner art-mine" aria-hidden="true"></div>
+    <div class="vh"><h2 class="page-title">我的</h2></div>
+    <p class="page-note vh-note" id="wodeNote">资料只存在这台手机上</p>
+    <div class="stat3" id="wodeStats">
+      <a href="#count"><strong id="whToday">0</strong><small>今日念佛</small></a>
+      <span><strong id="whTotal">0</strong><small>累计声数</small></span>
+      <span><strong id="whListen">0</strong><small>本月听经</small></span>
+    </div>
+    <!-- 旧版定课环保留节点（脚本仍写入），新版不显示 -->
+    <div hidden aria-hidden="true"><svg><circle id="whRing"/></svg><b id="wcName"></b><b id="wcProgress"></b><b id="whStats"></b></div>
 
     <!-- 我的内容：足迹 / 收藏 / 离线下载 / 划线——由 renderWode 动态铺行，点击开弹层，主页保持清爽 -->
-    <h3 class="wode-sub" id="wodeContentSub" hidden>我的内容</h3>
+    <h3 class="wode-sub" id="wodeContentSub" hidden>我的</h3>
     <div class="wode-group" id="wodeContentGroup" hidden></div>
 
     <!-- 安装：安卓离线应用的下载与版本，由 js/appinstall.js 按身份铺行
@@ -353,7 +371,7 @@
     <div class="wode-group">
       <a class="wode-row wode-ext" href="https://wenchao.foyue.org/" target="_blank" rel="noopener">
         <span class="wr-ic wr-seal" aria-hidden="true">文钞</span>
-        <span class="wr-t">印光法师文钞<small>文白对照 · 10 部 2565 篇</small></span>
+        <span class="wr-t">印光法师文钞（独立站）<small>文白对照 · 也可在本站「文库」读</small></span>
         <span class="wr-go wr-out" aria-hidden="true">↗</span>
       </a>
       <a class="wode-row wode-ext" href="https://game.foyue.org/" target="_blank" rel="noopener">
@@ -381,6 +399,18 @@
         <span class="wr-val" id="themeVal">纸墨</span>
         <span class="wr-go" aria-hidden="true">›</span>
       </button>
+      <button class="wode-row" id="btnFontSize">
+        <span class="wr-ic" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18 8 6l5 12M4.8 14h6.4"/><path d="M14.5 13.5c.5-1.3 1.7-2 3-2 1.8 0 2.8 1 2.8 2.8V18"/><path d="M20.3 15.3c-1.8-.3-5.5-.3-5.5 1.5 0 1.8 3.5 1.8 5.5-.5"/></svg></span>
+        <span class="wr-t">字号</span>
+        <span class="wr-val" id="fsVal">大</span>
+        <span class="wr-go" aria-hidden="true">›</span>
+      </button>
+      <button class="wode-row" id="btnTimeShow">
+        <span class="wr-ic" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.5V12l3 2"/></svg></span>
+        <span class="wr-t">时间显示</span>
+        <span class="wr-val" id="timeShowVal">北京 + 当地</span>
+        <span class="wr-go" aria-hidden="true">›</span>
+      </button>
       <!-- 语言：行式条目 + 弹层。语种会持续增加，chips 是定长控件、一多就换行堆叠 -->
       <button class="wode-row" id="btnLang">
         <span class="wr-ic" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2"/><path d="M12 3.4c2.2 2.4 3.4 5.4 3.4 8.6s-1.2 6.2-3.4 8.6c-2.2-2.4-3.4-5.4-3.4-8.6s1.2-6.2 3.4-8.6z"/></svg></span>
@@ -404,13 +434,14 @@
         <span class="wr-go" aria-hidden="true">›</span>
       </button>
     </div>
-    <p class="ai-note">数据只存本机 · 换机前请先在「备份与迁移」中导出</p>
+    <p class="ai-note">资料只存在这台手机上 · 换手机前请先在「备份与迁移」导出</p>
   </section>
 
   <!-- 念佛计数器（极简主屏：功课名 + 大念珠 + 三键；其余归「功课」中心） -->
   <section id="view-count" class="view">
+    <div class="art-banner art-nianfo" aria-hidden="true"></div>
     <div class="cnt-top">
-      <button class="back-btn cnt-back" data-back="#wode" aria-label="返回">‹</button>
+      <button class="back-btn cnt-back" data-back="#home" aria-label="返回">‹</button>
       <button class="cnt-hub" id="btnHub">功课 <span aria-hidden="true">›</span></button>
     </div>
     <div class="cnt-hall">
@@ -433,34 +464,40 @@
       <div class="nj-actions">
         <!-- 原作「十念 +10」。印光大师十念记数法是从一至十循环摄心的方法，
              不是「一次加十声」；此键实为补计，故改名，免与法门混淆。 -->
-        <button id="btnTen" aria-label="补计十声">补 十 声</button>
-        <button id="btnUndo" aria-label="撤销最近一笔计数">撤 销</button>
+        <button id="btnTen" aria-label="补计十声">补十声</button>
+        <button id="btnUndo" aria-label="撤销最近一笔计数">撤销一声</button>
       </div>
       <!-- 整页皆是念珠：轻触屏上任意空处即计一声，闭目、行走皆可念。
            原先这是「静念」全屏模式里的做法，如今就是本页本身。 -->
+      <!-- 大按钮：长辈一看就知道按哪里（整页轻触计数照旧） -->
+      <button class="cnt-big" id="btnBeadBig">点这里念一声</button>
       <p class="cnt-tip">轻触屏上任意处 · 计一声</p>
       <!-- 全站共念那一行已移至回向偈：这一页是留下来念的，不挂别人的数目 -->
     </div>
+    <div class="band-water" aria-hidden="true"></div>
   </section>
 
   <!-- 问道：文库问答（RAG） -->
   <!-- 问法：独占整屏的请益堂 —— 自己的顶栏 / 会话卷 / 停靠输入，底部导航在此让位。
        问答用语录体例（「问」朱砂印、「答」泥金印），出处卡、往问（本机近 30 段）见 js/ask.js -->
-  <section id="view-wenda" class="view" aria-label="问法">
+  <section id="view-wenda" class="view" aria-label="莲宝">
     <div class="ask-top">
       <button class="ask-ic" id="askBack" aria-label="返回">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
       </button>
       <div class="ask-ttl">
-        <strong>问法</strong>
-        <small>依大安法师 <span id="wdCorpus"></span> 篇讲记与问答作答</small>
+        <span class="seal seal-lb" aria-hidden="true"><i>莲</i><i>宝</i></span>
+        <span class="ask-ttl-t"><strong>莲宝</strong>
+        <small id="askBasisNote">依大安法师 <span id="wdCorpus"></span> 篇讲记与问答作答</small></span>
       </div>
       <div class="ask-tr">
-        <button class="ask-ic" id="askHist" aria-label="往问" title="往问">
+        <button class="ask-ic ask-ic-t" id="askHist" aria-label="往问记录">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.5V12l3 2"/></svg>
+          <span>往问</span>
         </button>
-        <button class="ask-ic" id="askNew" aria-label="新问" title="新问">
+        <button class="ask-ic ask-ic-t" id="askNew" aria-label="新问">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+          <span>新问</span>
         </button>
       </div>
     </div>
@@ -468,14 +505,23 @@
       <div class="ask-col">
         <div class="ask-log" id="askLog"></div>
         <div class="ask-dock">
+          <!-- 依据三选一：大安法师文库 / 印光法师文钞 / 两者都看 -->
+          <div class="ask-basis" id="askBasis" role="radiogroup" aria-label="依据">
+            <button data-basis="daan" role="radio">大安法师文库</button>
+            <button data-basis="wc" role="radio">印光法师文钞</button>
+            <button data-basis="both" role="radio">两者都看</button>
+          </div>
           <div class="ask-composer">
-            <textarea id="askText" rows="1" maxlength="300" placeholder="请写下您的问题 …" aria-label="提问"></textarea>
+            <button class="ask-mic" id="askMic" aria-label="按住说话提问" hidden>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg>
+            </button>
+            <textarea id="askText" rows="1" maxlength="300" placeholder="问莲宝 ……" aria-label="提问"></textarea>
             <button class="ask-send" id="askSend" aria-label="提问" disabled>
               <svg aria-hidden="true" class="ic-send" viewBox="0 0 24 24"><path d="M4 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
               <svg aria-hidden="true" class="ic-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg>
             </button>
           </div>
-          <p class="ask-note">AI 依讲记原文作答，仅供参考；修学请以原文与善知识为准</p>
+          <p class="ask-note">AI 依原文作答，仅供参考；修学请以原文与善知识为准</p>
         </div>
       </div>
       <!-- 桌面右栏（≥1120px）：本答出处 + 往问，内容由 ask.js 渲染 -->
@@ -493,6 +539,7 @@
     <div class="mini-line" aria-hidden="true"><i id="miniLine"></i></div>
     <button class="dock-art" id="miniArt" aria-label="展开播放器">
       <span class="lotus" aria-hidden="true"></span>
+      <span class="art-thumb" aria-hidden="true"></span>
     </button>
     <button class="dock-info" id="miniTitles" aria-label="展开播放器">
       <span class="mini-series" id="miniSeries"></span>
@@ -524,6 +571,7 @@
     <div class="pl-hero">
       <div class="pl-art">
         <span class="lotus pl-lotus" aria-hidden="true"></span>
+        <span class="art-cover" aria-hidden="true"></span>
       </div>
     </div>
 
@@ -534,27 +582,21 @@
 
     <div class="pl-seek">
       <div class="mini-seekrow">
-        <button class="pl-jump" id="btnBack15" aria-label="后退15秒">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 8.5-8.5 9.2 9.2 0 0 0-6.4 2.6L3.5 8"/><path d="M3.5 3.4v4.6h4.6"/></svg>
-          <b class="pl-jump-n">15</b>
-        </button>
+        
         <span id="miniCur">0:00</span>
         <input type="range" id="miniSeek" min="0" max="1000" value="0" aria-label="播放进度">
         <span id="miniDur">0:00</span>
-        <button class="pl-jump" id="btnFwd15" aria-label="前进15秒">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-8.5-8.5 9.2 9.2 0 0 1 6.4 2.6L20.5 8"/><path d="M20.5 3.4v4.6h-4.6"/></svg>
-          <b class="pl-jump-n">15</b>
-        </button>
+        
       </div>
       <p class="mini-status" id="miniStatus"></p>
     </div>
 
     <div class="pl-main">
-      <button class="pl-mode m-list" id="btnPlayMode" aria-label="播放模式">
-        <svg aria-hidden="true" class="ic-mode ic-mode-loop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l3 3-3 3"/><path d="M4 12V10a4 4 0 0 1 4-4h12"/><path d="M7 21l-3-3 3-3"/><path d="M20 12v2a4 4 0 0 1-4 4H4"/></svg>
-        <svg aria-hidden="true" class="ic-mode ic-mode-shuffle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h4l10 12h4"/><path d="M3 18h4l3-3.6M14.5 8l2.5-2h4"/><path d="M18 3l3 3-3 3M18 15l3 3-3 3"/></svg>
-        <b class="pl-mode-1">1</b>
-      </button>
+      
+      <button class="pl-jump" id="btnBack15" aria-label="后退15秒">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 8.5-8.5 9.2 9.2 0 0 0-6.4 2.6L3.5 8"/><path d="M3.5 3.4v4.6h4.6"/></svg>
+          <b class="pl-jump-n">15</b>
+        </button>
       <button class="pl-step" id="btnPrevEp" aria-label="上一集">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 6v12H6V6zM18 6v12l-9-6z"/></svg>
       </button>
@@ -565,13 +607,38 @@
       <button class="pl-step" id="btnNextEp" aria-label="下一集">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 6v12h2V6zM6 6l9 6-9 6z"/></svg>
       </button>
-      <button class="pl-mainbtn" id="btnSleep" aria-label="睡眠定时">
-        <svg aria-hidden="true" class="pl-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7.2"/><path d="M12 9.6V13l2.4 1.6"/><path d="M5.2 3.4 2.8 5.8"/><path d="M18.8 3.4 21.2 5.8"/><path d="M7.4 19.8 5.8 21.6"/><path d="M16.6 19.8 18.2 21.6"/></svg>
-        <span id="sleepVal">定时</span>
-      </button>
+      <button class="pl-jump" id="btnFwd15" aria-label="前进15秒">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-8.5-8.5 9.2 9.2 0 0 1 6.4 2.6L20.5 8"/><path d="M20.5 3.4v4.6h-4.6"/></svg>
+          <b class="pl-jump-n">15</b>
+        </button>
+      
     </div>
 
+    <!-- 带字大按钮（2026-12 改版）：语速、定时、看文稿、本系列目录 -->
+    <div class="pl-big4">
+      <button class="pl-b4" id="btnRate" aria-label="语速">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15a8 8 0 1 1 16 0"/><path d="m12 15 4-5"/></svg>
+        <span>语速 <b id="rateVal">1.0×</b></span>
+      </button>
+      <button class="pl-b4" id="btnSleep2" aria-label="睡眠定时">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2"/><path d="M9.5 2.5h5"/></svg>
+        <span id="sleepVal2">定时</span>
+      </button>
+      <button class="pl-b4" id="btnScript" aria-label="看文稿" disabled>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8.5L19 8v12.5H6Z"/><path d="M14 3.5V8h5"/><path d="M9 12h7M9 15.5h7"/></svg>
+        <span>看文稿</span>
+      </button>
+      <button class="pl-b4" id="btnPlaylist2" aria-label="本系列目录">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <span>本系列目录</span>
+      </button>
+    </div>
     <div class="pl-sec">
+      <button class="pl-mode pl-secbtn m-list" id="btnPlayMode" aria-label="播放模式">
+        <svg aria-hidden="true" class="ic-mode ic-mode-loop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l3 3-3 3"/><path d="M4 12V10a4 4 0 0 1 4-4h12"/><path d="M7 21l-3-3 3-3"/><path d="M20 12v2a4 4 0 0 1-4 4H4"/></svg>
+        <svg aria-hidden="true" class="ic-mode ic-mode-shuffle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h4l10 12h4"/><path d="M3 18h4l3-3.6M14.5 8l2.5-2h4"/><path d="M18 3l3 3-3 3M18 15l3 3-3 3"/></svg>
+        <b class="pl-mode-1">1</b><span class="pm-t">循环</span>
+      </button>
       <button class="pl-secbtn" id="btnPlaylist" aria-label="本系列目录">
         <svg aria-hidden="true" class="pl-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M4 12h10M4 17h6"/><path d="M18 8v8.2"/><circle cx="16.4" cy="17.2" r="1.6"/></svg>
         <span>目录</span>
@@ -595,12 +662,12 @@
       </button>
     </div>
 
-    <!-- 保留但隐藏：倍速（本轮布局不展示，保留节点以免脚本失联，后续可再启用） -->
-    <div class="pl-legacy" hidden aria-hidden="true">
-      <button id="btnRate" aria-label="倍速"><span id="rateVal">1×</span></button>
-    </div>
   </div>
 </div>
+<div hidden aria-hidden="true"><button class="pl-mainbtn" id="btnSleep" aria-label="睡眠定时">
+        <svg aria-hidden="true" class="pl-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7.2"/><path d="M12 9.6V13l2.4 1.6"/><path d="M5.2 3.4 2.8 5.8"/><path d="M18.8 3.4 21.2 5.8"/><path d="M7.4 19.8 5.8 21.6"/><path d="M16.6 19.8 18.2 21.6"/></svg>
+        <span id="sleepVal">定时</span>
+      </button></div>
 
 <!-- 播放器「目录」抽屉：本系列快速切集，不离开播放器 -->
 <div id="plListSheet" hidden>
@@ -825,21 +892,28 @@
   <p>南无阿弥陀佛</p>
 </footer>
 
-<!-- 移动端底部导航 -->
-<nav class="bottom-nav" aria-label="底部导航">
+<!-- 导航：手机为底部五格；宽屏（≥600px）变左侧栏，另显品牌与「问莲宝」 -->
+<nav class="bottom-nav" aria-label="页面切换">
+  <a class="rail-brand" href="#home" aria-label="佛乐 · 首页">
+    <span class="lotus" aria-hidden="true"></span><span class="seal seal-fy" aria-hidden="true"><i>佛</i><i>乐</i></span><span class="rb-t"><strong>佛乐</strong><small>净土法音</small></span>
+  </a>
   <a href="#home" data-tab="home">
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 11.5 12 4.5l7.5 7"/><path d="M6.5 10.2V19.5h11v-9.3"/></svg>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 10.5C6 9.6 9.5 7.2 12 4c2.5 3.2 6 5.6 9.5 6.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5.5h4V20"/></svg>
     <span>首页</span></a>
   <a href="#ting" data-tab="ting">
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M10.2 8.9v6.2l5.3-3.1z" fill="currentColor" stroke="none"/></svg>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.5"/></svg>
     <span>听经</span></a>
+  <a class="nav-lb" href="#wenda" data-tab="wenda" aria-label="问莲宝">
+    <span class="lb-ic" aria-hidden="true"><svg viewBox="250 180 524 660" fill="currentColor"><path d="M526,200 C687,360 712,560 512,720 C322,570 342,380 526,200 Z"/><path d="M270,808 C370,766 650,768 754,792 C650,814 390,830 270,808 Z"/></svg></span>
+    <span>莲宝</span></a>
   <a href="#wenku" data-tab="wenku">
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="16" rx="2.2"/><path d="M8.6 4v16"/><path d="M11.6 9.2h4.6M11.6 13h4.6"/></svg>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h14M5 19.5h14"/><rect x="6.5" y="4.5" width="11" height="15" rx="1"/><path d="M9.5 9h5M9.5 12h5M9.5 15h3"/></svg>
     <span>阅读</span></a>
   <a href="#wode" data-tab="wode">
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.4"/><path d="M5.2 19.5c1-3.9 3.8-5.8 6.8-5.8s5.8 1.9 6.8 5.8"/></svg>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.2-4 4-6 7.5-6s6.3 2 7.5 6"/></svg>
     <span>我的</span></a>
 </nav>
+<div class="band-mount" aria-hidden="true"></div>
 
 <script type="module" src="/js/app.js"></script>
 </body>

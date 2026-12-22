@@ -1,0 +1,450 @@
+/* 佛乐 · 2026-12 改版版式（各主题共用）
+   设计稿：项目资料夹 foyue新版/（手机 390 宽）与 foyue新版/宽屏/（平板 600–1023、电脑 ≥1024）。
+   要点：长辈字号（新用户默认「大」、说明字最小 14px）、可点处至少 48px 高、图示一律配字；
+   底部五格导航（宽屏变左侧栏）；首页三色入口与「接着听」；单栏小花列表；播放器带字大按钮。
+   颜色一律走变量：纸墨各档在下面给缺省值，九色鹿在 jsl.css 里覆盖。 */
+
+/* —— 本版新增的语义色（纸墨缺省） —— */
+body {
+  --btn: var(--accent);            /* 主要按钮底 */
+  --btn-press: var(--accent);
+  --on-btn: var(--on-accent);
+  --link: var(--accent);           /* 文字链接、次要按钮的字与框 */
+  --track: var(--line);            /* 进度条底、未念念珠 */
+  --soft: var(--accent-wash);      /* 正在听的行底、选中的分类 */
+  --card-solid: #fcf9f2;
+  --sunken: var(--bg-deep);
+  --tile-1: #4d6b56;               /* 三色入口：听经 / 念佛 / 阅读 */
+  --tile-2: var(--c-zhusha);
+  --tile-3: #4e6573;
+  --ink-cap: var(--ink-2);         /* 说明小字：比 --ink-3 深一档，对比 ≥ 6:1 */
+  --r-card: 14px;
+  --r-btn: 16px;
+}
+body[data-theme="night"] { --card-solid: #1f1a14; --tile-1: #7ea38a; --tile-3: #86a3b6; }
+
+/* —— 全站字号三档：根字号随「我的 → 字号」走，rem 一并放大 —— */
+html { font-size: 17px; }
+html[data-fz="m"] { font-size: 16px; }
+html[data-fz="xl"] { font-size: 19px; }
+
+/* —— 印章（佛乐 logo、莲宝标记）：两字竖排白文印 —— */
+.seal {
+  display: none; flex: none; position: relative;
+  width: 34px; height: 34px; border-radius: 4px;
+  background: var(--c-zhusha); color: var(--on-accent);
+  flex-direction: column; align-items: center; justify-content: center;
+  font-style: normal; font-size: 13px; line-height: 1.02; letter-spacing: 0;
+  font-weight: 600; text-indent: 0;
+}
+.seal i { font-style: normal; display: block; }
+.seal-fy::after {
+  content: ''; position: absolute; inset: 2.5px; border-radius: 2.5px;
+  border: 1px solid currentColor; opacity: 0.9; pointer-events: none;
+}
+.seal-lb { width: 28px; height: 28px; font-size: 11.5px; border-radius: 5px; }
+
+/* —— 顶栏：手机上只在首页出现（问莲宝已移到底栏正中） —— */
+@media (max-width: 599px) {
+  body:not([data-view="home"]) > .top { display: none; }
+}
+.vh { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.vh .page-title { flex: 1; min-width: 0; }
+.vh-note { margin-top: 0; }
+.page-note { color: var(--ink-cap); font-size: 0.86rem; }
+
+/* —— 导航：手机底部五格 —— */
+.bottom-nav .rail-brand { display: none; }
+/* 正中「莲宝」：朱砂圆底 + 一笔莲苞（与莲宝 app 图示方案 D 同形；圆 46、凸出 17）；选中时字变朱砂、下有圆点 */
+.bottom-nav .lb-ic {
+  width: 46px; height: 46px; border-radius: 50%; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent); color: var(--on-accent);
+  margin-top: -22px; box-shadow: 0 0 0 4px var(--card-solid), 0 3px 10px rgba(80, 30, 10, 0.18);
+}
+.bottom-nav a.nav-lb svg { width: 30px; height: 32px; }
+.bottom-nav a.nav-lb.on > span:last-child { color: var(--accent); }
+.bottom-nav a { min-width: 0; flex: 1; font-size: 0.86rem; gap: 4px; padding: 6px 2px 4px; position: relative; color: var(--ink-cap); }
+.bottom-nav a svg { width: 24px; height: 24px; }
+.bottom-nav a.on::after {
+  content: ''; position: absolute; bottom: -3px; left: 50%; width: 4px; height: 4px;
+  margin-left: -2px; border-radius: 50%; background: var(--accent);
+}
+/* 阅读与念佛全屏：不显示底栏（念佛防误点，阅读把整屏让给正文）。莲宝是分页，底栏照常在，输入框停在底栏上方 */
+@media (max-width: 599px) {
+  body[data-view="reader"] .bottom-nav,
+  body[data-view="count"] .bottom-nav { display: none; }
+  body[data-view="wenda"] .bottom-nav { display: flex; z-index: 26; }   /* 压过莲宝页，正中圆钮凸出的一截才不被盖住 */
+  body[data-view="wenda"] #view-wenda { bottom: var(--nav-h, 64px); }
+  body[data-view="wenda"] #mini.collapsed { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  body[data-view="reader"] main, body[data-view="count"] main { padding-bottom: 24px; }
+}
+/* 旧版在 720px 起把底栏藏掉、改用顶栏页签；新版顶栏不再放页签，底栏/侧栏一直在 */
+@media (min-width: 720px) { .bottom-nav { display: flex; } }
+
+/* —— 通用按钮 —— */
+.btn-primary, .btn-secondary {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; min-height: 56px; padding: 10px 18px; margin-top: 12px;
+  border-radius: var(--r-btn); font-family: inherit; font-size: 1.06rem; letter-spacing: 0.04em;
+  text-decoration: none; cursor: pointer; text-align: center; line-height: 1.35;
+}
+.btn-primary { background: var(--btn); color: var(--on-btn); border: 0; }
+.btn-primary:active { background: var(--btn-press); transform: scale(0.99); }
+.btn-secondary { background: var(--card-solid); color: var(--link); border: 1.8px solid var(--link); min-height: 50px; }
+.btn-secondary:active { background: var(--soft); }
+.btn-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px 6px 10px;
+  border-radius: 999px; border: 1.5px solid var(--link); color: var(--link); background: var(--card-solid);
+  font-family: inherit; font-size: 0.92rem; cursor: pointer;
+}
+.btn-chip svg { width: 16px; height: 16px; fill: currentColor; }
+
+/* —— 小花分隔线：两段细线夹一朵六点小花 —— */
+body {
+  --bloom: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-8 -12 16 28'%3E%3Cpath d='M0,2 V14 M0,8 L-5,3 M0,8 L5,3' stroke='%235EA37A' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3Cg fill='%23C1340F'%3E%3Ccircle cx='0' cy='-9' r='2.6'/%3E%3Ccircle cx='-4.2' cy='-5' r='2.6'/%3E%3Ccircle cx='4.2' cy='-5' r='2.6'/%3E%3Ccircle cx='0' cy='-4.4' r='2.6'/%3E%3Ccircle cx='-6' cy='0' r='2.6'/%3E%3Ccircle cx='6' cy='0' r='2.6'/%3E%3C/g%3E%3C/svg%3E");
+}
+.bloom-rule {
+  display: flex; align-items: center; height: 24px; margin: 22px 8% 16px;
+  background: var(--bloom) center / 14px 24px no-repeat;
+}
+.bloom-rule::before, .bloom-rule::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.bloom-rule::before { margin-right: 28px; }
+.bloom-rule::after { margin-left: 28px; }
+
+/* —— 首页 —— */
+.greet { margin: 6px 0 14px; }
+.g-hi { color: var(--ink-cap); font-size: 1rem; letter-spacing: 0.06em; }
+.g-date { font-size: 1.62rem; font-weight: 600; letter-spacing: 0.04em; line-height: 1.35; margin: 2px 0; }
+.g-sub { color: var(--ink-cap); font-size: 0.9rem; letter-spacing: 0.04em; }
+.art-banner { display: none; }
+
+#view-home .home-live {
+  display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink);
+  margin: 0 0 14px; padding: 12px 14px 14px; min-height: 64px;
+}
+#view-home .hl-body { gap: 4px; }
+#view-home .hl-top { gap: 6px; flex-wrap: wrap; }
+#view-home .hl-now { font-size: 0.92rem; letter-spacing: 0.04em; }
+#view-home .hl-series { font-size: 1rem; }
+#view-home .hl-ep { font-size: 0.92rem; color: var(--ink); }
+.hl-when { color: var(--ink-cap); font-size: 0.82rem; letter-spacing: 0.02em; }
+.hl-go { flex: none; color: var(--link); font-size: 1rem; }
+.hl-line { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; }
+.hl-line i { display: block; height: 100%; width: 0; background: var(--accent); }
+
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  min-height: 106px; padding: 12px; border-radius: var(--r-card);
+  background: var(--card-solid); border: 1px solid var(--line);
+  text-decoration: none; color: var(--ink);
+}
+.tile-ic {
+  width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+  color: var(--on-btn); margin-bottom: 6px;
+}
+.tile-ic svg { width: 19px; height: 19px; }
+.t-green .tile-ic { background: var(--tile-1); }
+.t-red .tile-ic { background: var(--tile-2); }
+.t-blue .tile-ic { background: var(--tile-3); }
+.tile strong { font-size: 1.08rem; font-weight: 600; letter-spacing: 0.08em; }
+.tile em { font-style: normal; color: var(--ink-cap); font-size: 0.82rem; line-height: 1.35; }
+.tile:active { transform: scale(0.98); }
+
+.today-line { margin: 0 4px; }
+.today-line figcaption { color: var(--ink-cap); font-size: 0.9rem; letter-spacing: 0.08em; }
+.today-line blockquote { font-size: 1.08rem; line-height: 1.8; margin: 8px 0 4px; letter-spacing: 0.04em; }
+.tl-src { color: var(--ink-cap); font-size: 0.86rem; text-decoration: none; }
+#homeCards { margin-top: 8px; }
+.home-wide { display: none; }
+
+/* —— 分类按钮行（听经四分页、文库、筛选） —— */
+.seg-row { flex-wrap: wrap; }
+.seg-row a, .ep-filter button {
+  min-height: 40px; display: inline-flex; align-items: center; padding: 6px 16px;
+  font-size: 0.95rem; letter-spacing: 0.04em; border-radius: 12px;
+}
+body[data-seg="live"] .seg-row a[data-seg="live"] { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-wash); }
+body[data-seg="live"] #panel-ting { display: block; }
+.ep-filter { display: flex; gap: 8px; margin: 16px 0 4px; }
+.ep-filter button {
+  font-family: inherit; color: var(--ink-2); background: transparent; border: 1px solid var(--line); cursor: pointer;
+}
+.ep-filter button.on { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-wash); }
+.search-wrap input, .wk-search input { min-height: 48px; font-size: 1rem; }
+
+/* —— 小花列表（单栏大列表：听经各部、文库各部、文钞篇目） —— */
+.flower-list { list-style: none; margin: 4px 0 0; }
+.flower-list > li { border-bottom: 1px solid var(--line); }
+.flower-list > li:last-child { border-bottom: 0; }
+.flower-list .series-card, .flower-list > li[data-wc] {
+  display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 10px 4px 10px 26px;
+  background: transparent; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none;
+  text-decoration: none; color: var(--ink); position: relative; cursor: pointer;
+}
+.flower-list .series-card::before, .flower-list > li[data-wc]::before {
+  content: ''; position: absolute; left: 2px; top: 50%; width: 14px; height: 24px; margin-top: -13px;
+  background: var(--bloom-sm, none) center / contain no-repeat;
+}
+body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { padding-left: 4px; }
+.flower-list .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.flower-list .t strong { font-size: 1.06rem; font-weight: 600; letter-spacing: 0.02em; line-height: 1.45; }
+.flower-list .t small { color: var(--ink-cap); font-size: 0.84rem; letter-spacing: 0.02em; }
+.flower-list > li[data-wc] .t { font-size: 1.02rem; }
+.arch, .sc-bar { display: none; }
+.flower-list .go { color: var(--ink-3); font-size: 1.2rem; flex: none; }
+.flower-list .st { flex: none; font-size: 0.86rem; color: var(--ink-cap); }
+.flower-list .st-on { color: var(--link); }
+.flower-list .st-live { color: var(--c-zhusha); }
+.flower-list .d { flex: none; font-size: 0.82rem; color: var(--ink-cap); }
+.fl-skel, .fl-err { padding: 16px 4px; color: var(--ink-cap); font-size: 0.92rem; }
+.fl-err button, .fl-err a { margin-left: 10px; color: var(--link); background: none; border: 0; font: inherit; cursor: pointer; }
+.lib-cat h3 { font-size: 0.95rem; }
+
+/* 文库两个书架 */
+.shelf { margin-top: 6px; }
+.shelf-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 1.1rem; letter-spacing: 0.06em; margin: 18px 0 4px; }
+.shelf-h small { color: var(--ink-cap); font-size: 0.84rem; font-weight: 400; letter-spacing: 0.02em; }
+#wkGrid.lib-grid { display: block; }
+.wc-juan { font-size: 1rem; color: var(--accent); letter-spacing: 0.08em; margin: 22px 0 2px; }
+.wc-cat { color: var(--ink-cap); font-size: 0.86rem; margin: 10px 0 0; }
+.has-text { display: inline-block; margin-left: 8px; font-size: 0.74rem; color: var(--link); border: 1px solid currentColor; border-radius: 6px; padding: 0 5px; vertical-align: 2px; }
+
+/* —— 系列详情：每集已听完 / 正在听 / 未听 —— */
+#seriesResume { display: flex; flex-direction: column; gap: 0; margin: 6px 0 2px; }
+#epList li { min-height: 52px; gap: 10px; flex-wrap: wrap; }
+#epList li .t { font-size: 1rem; }
+.ep-mark { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.6px solid var(--track); position: relative; }
+#epList li[data-st="done"] .ep-mark { background: var(--btn); border-color: var(--btn); }
+#epList li[data-st="done"] .ep-mark::after {
+  content: ''; position: absolute; left: 6.5px; top: 3.5px; width: 5px; height: 9px;
+  border: solid var(--on-btn); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+#epList li[data-st="part"] .ep-mark { border-color: var(--btn); background: radial-gradient(circle, var(--btn) 0 4px, transparent 4.5px); }
+#epList li.playing { background: var(--soft); border-radius: 10px; }
+#epList li .resume { color: var(--link); font-size: 0.84rem; }
+.ep-bar { flex-basis: 100%; height: 3px; margin: 0 0 2px 32px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.ep-bar i { display: block; height: 100%; background: var(--btn); }
+
+/* —— 播放器：主控制列 + 带字大按钮 2×2 —— */
+.pl-main { justify-content: space-between; margin: 14px 0 6px; }
+.pl-main .pl-jump { width: 52px; height: 52px; color: var(--ink); opacity: 1; }
+.pl-main .pl-jump svg { width: 30px; height: 30px; }
+.pl-main .pl-jump .pl-jump-n { font-size: 0.56rem; color: var(--ink); }
+.pl-play { width: 80px; height: 80px; background: var(--btn); color: var(--on-btn); box-shadow: none; }
+.pl-step { color: var(--ink); }
+.pl-big4 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.pl-b4 {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px;
+  border-radius: 18px; border: 1.8px solid var(--link); background: var(--card-solid); color: var(--link);
+  font-family: inherit; font-size: 1rem; cursor: pointer;
+}
+.pl-b4 svg { width: 20px; height: 20px; flex: none; }
+.pl-b4 b { font-weight: 400; font-variant-numeric: tabular-nums; }
+.pl-b4.on { background: var(--soft); }
+.pl-b4:disabled { opacity: 0.42; cursor: default; }
+.pl-sec { margin-top: 12px; }
+.pl-sec #btnPlaylist { display: none; }
+.pl-secbtn { font-size: 0.86rem; color: var(--ink-cap); min-height: 48px; }
+.pm-t { display: block; }
+.pl-mode .pl-mode-1 { display: none; }
+.pl-mode.m-one .pl-mode-1 { display: block; position: absolute; top: 4px; right: 50%; margin-right: -16px; font-size: 0.6rem; }
+.pl-meta { text-align: left; }
+.pl-meta h3 { font-size: 1.4rem; }
+.pl-meta p { letter-spacing: 0.02em; font-size: 0.92rem; color: var(--ink-cap); }
+.art-cover, .art-thumb { display: none; }
+
+/* —— 阅读：篇头「听本讲」、原文加框、底部阅读列 —— */
+.rd-head { max-width: 640px; margin: 0 auto; display: flex; justify-content: flex-end; min-height: 0; }
+.rd-head:empty { display: none; }
+.reader .rd-drop { display: none; }
+.reader .rd-when { color: var(--ink-cap); font-size: 0.8em; text-indent: 0; margin-top: -0.4em; }
+.reader .has-yw .yw {
+  display: block; margin: 0.6em 0 0.2em; padding: 0.7em 0.9em; text-indent: 0;
+  border-left: 3px solid var(--accent-soft); background: var(--soft); border-radius: 4px 12px 12px 4px;
+  font-size: 1.08em; line-height: 1.85; color: var(--ink);
+}
+.reader .yw .br { display: none; }
+.reader .p-orig { font-size: 1.12em; line-height: 1.85; text-indent: 0; margin: 1.1em 0 0.5em; padding: 0.2em 0 0.2em 0.8em; border-left: 3px solid var(--accent-soft); }
+.reader .p-trans { color: var(--ink-2); }
+.reader .wc-summary { color: var(--ink-cap); text-indent: 0; font-size: 0.9em; }
+.reader .wc-note { font-size: 0.82em; color: var(--ink-cap); text-indent: 0; }
+.reader .wc-cred { font-size: 0.78em; color: var(--ink-cap); text-indent: 0; margin-top: 2em; }
+.reader .wc-cred a { color: var(--link); }
+.reader .block-label, .reader .seg-head { text-indent: 0; text-align: center; color: var(--accent); letter-spacing: 0.3em; font-size: 0.86em; }
+.rd-foot { display: none; }
+@media (max-width: 599px) {
+  body[data-view="reader"] .rd-foot {
+    display: flex; position: fixed; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 15;
+    align-items: center; justify-content: space-between; min-height: 48px; padding: 4px 6px 4px 4px;
+    border-radius: 16px; background: var(--card-solid); border: 1px solid var(--line); box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+    transition: transform 0.35s var(--e-io), opacity 0.35s;
+  }
+  body.rd-zen[data-view="reader"] .rd-foot { transform: translateY(140%); opacity: 0; }
+  body[data-view="reader"] main { padding-bottom: 84px; }
+}
+.rf-aa { min-height: 44px; padding: 4px 12px; border: 0; background: transparent; font-family: inherit; font-size: 0.95rem; color: var(--ink); cursor: pointer; }
+.rf-aa b { color: var(--link); margin-right: 4px; }
+.rf-pct { color: var(--ink-cap); font-size: 0.9rem; padding-right: 10px; font-variant-numeric: tabular-nums; }
+
+/* —— 莲宝：标题印、往问新问带字、依据三选一、话筒 —— */
+#askBack { display: none; }                    /* 莲宝是分页，不需返回键 */
+.ask-top { grid-template-columns: 1fr auto; padding-left: 16px; }
+.ask-ttl { display: flex; align-items: center; gap: 10px; text-align: left; }
+.ask-ttl .seal { display: flex; width: 34px; height: 34px; font-size: 13px; }
+.ask-ttl, .ask-ttl-t { min-width: 0; }
+.ask-ttl-t { display: flex; flex-direction: column; }
+.ask-ic-t { width: auto !important; padding: 0 10px; gap: 4px; font-family: inherit; font-size: 0.9rem; color: var(--link); }
+.ask-ic-t svg { width: 18px !important; height: 18px !important; }
+.ask-basis { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+.ask-basis button {
+  flex: 1 1 auto; min-height: 38px; padding: 4px 10px; border-radius: 10px; font-family: inherit; font-size: 0.86rem;
+  border: 1px solid var(--line); background: var(--card-solid); color: var(--ink-2); cursor: pointer; white-space: nowrap;
+}
+.ask-basis button.on { background: var(--btn); border-color: var(--btn); color: var(--on-btn); }
+.ask-mic {
+  flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--soft); color: var(--link);
+  display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none;
+}
+.ask-mic svg { width: 22px; height: 22px; }
+.ask-mic.on { background: var(--btn); color: var(--on-btn); animation: pulse 1.4s ease-in-out infinite; }
+.ask-note { font-size: 0.8rem; color: var(--ink-cap); }
+
+/* —— 念佛：大按钮、补十声 / 撤销一声做成真按钮 —— */
+.cnt-big {
+  display: block; width: min(100%, 320px); margin: 18px auto 0; min-height: 60px; border: 0; border-radius: 18px;
+  background: var(--btn); color: var(--on-btn); font-family: inherit; font-size: 1.15rem; letter-spacing: 0.12em; cursor: pointer;
+}
+.cnt-big:active { transform: scale(0.98); }
+#view-count .nj-actions { gap: 10px; margin-top: 12px; }
+#view-count .nj-actions button {
+  flex: 1; max-width: 155px; min-height: 48px; border-radius: 14px; border: 1.8px solid var(--link);
+  background: var(--card-solid); color: var(--link); font-family: inherit; font-size: 1rem; letter-spacing: 0.06em;
+}
+.cnt-tip { color: var(--ink-cap); font-size: 0.82rem; }
+.band-water, .band-mount { display: none; }
+
+/* —— 我的：三格统计 + 小花列表 —— */
+.stat3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 14px; }
+.stat3 > * {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px;
+  border-radius: var(--r-card); background: var(--card-solid); border: 1px solid var(--line);
+  text-decoration: none; color: var(--ink);
+}
+.stat3 strong { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.stat3 small { color: var(--ink-cap); font-size: 0.82rem; }
+.wode-row { min-height: 54px; }
+.wode-row .wr-t { font-size: 1rem; }
+.wode-row .wr-t small { font-size: 0.8rem; color: var(--ink-cap); }
+.wode-row .wr-val, .wode-row .wr-n { color: var(--ink-cap); font-size: 0.9rem; }
+.wr-seal { font-size: 0.66rem !important; }
+
+/* 直播页：节目单与接下来的「当地」小字 */
+.sched-item time, .next-up li time { display: inline-flex; flex-direction: column; line-height: 1.25; }
+.sched-item time small, .next-up li time small { font-size: 0.72rem; color: var(--ink-cap); white-space: nowrap; }
+.sched-item time { width: 70px; }
+
+/* ================= 宽屏 =================
+   平板 600–1023：左侧 92 宽图示栏；电脑 ≥1024：左侧 240 宽侧栏（品牌 + 首页、听经、莲宝、阅读、我的）。 */
+@media (min-width: 600px) {
+  body { padding-left: 92px; }
+  .top { display: none; }
+  .bottom-nav {
+    top: 0; bottom: 0; left: 0; right: auto; width: 92px; flex-direction: column; justify-content: flex-start;
+    gap: 6px; padding: max(16px, env(safe-area-inset-top)) 8px 16px; border-top: 0; border-right: 1px solid var(--line);
+    background: var(--card-solid); backdrop-filter: none; -webkit-backdrop-filter: none; z-index: 25;
+  }
+  .bottom-nav a { flex: none; min-height: 64px; border-radius: 14px; justify-content: center; }
+  .bottom-nav a.on { background: var(--accent-wash); }
+  .bottom-nav a.on::after { display: none; }
+  .bottom-nav .rail-brand { display: flex; margin-bottom: 10px; }
+  .bottom-nav .rail-brand .rb-t { display: none; }
+  .bottom-nav .lb-ic { width: 38px; height: 38px; margin-top: 0; box-shadow: none; }
+  .bottom-nav a.nav-lb svg { width: 24px; height: 26px; }
+  main { max-width: 860px; padding: 24px 36px 40px; }
+  main { padding-bottom: 40px !important; }
+  footer { padding-bottom: 30px; }
+  #mini.collapsed { left: 104px; right: 12px; max-width: none; margin: 0; bottom: 12px !important; }
+  .tiles { gap: 12px; }
+  .flower-list .series-card { min-height: 64px; }
+  body[data-view="count"] .bottom-nav { display: none; }
+  body[data-view="count"] { padding-left: 0; }
+}
+/* 列表两栏（平板宽一点起） */
+@media (min-width: 760px) {
+  .flower-list.series-list, #wkGrid .flower-list, #wcBooks { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+  .flower-list.series-list > li:nth-last-child(2):nth-child(odd), #wkGrid .flower-list > li:nth-last-child(2):nth-child(odd), #wcBooks > li:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
+}
+/* 莲宝页满屏，但宽屏留出侧栏（侧栏里「莲宝」亮着） */
+@media (min-width: 600px) {
+  body[data-view="wenda"] #view-wenda { left: 92px; }
+  body[data-view="wenda"] .bottom-nav { display: flex; }
+}
+@media (min-width: 1024px) { body[data-view="wenda"] #view-wenda { left: 240px; } }
+@media (min-width: 1024px) {
+  body { padding-left: 240px; }
+  .bottom-nav { width: 240px; padding: 28px 18px; gap: 4px; }
+  .bottom-nav a { flex-direction: row; justify-content: flex-start; gap: 14px; min-height: 56px; padding: 0 18px; font-size: 1.02rem; color: var(--ink); }
+  .bottom-nav a.on { color: var(--accent); }
+  .bottom-nav .rail-brand { padding: 0 6px; margin-bottom: 22px; gap: 12px; }
+  .bottom-nav .rail-brand .rb-t { display: flex; flex-direction: column; align-items: flex-start; }
+  .rb-t strong { font-size: 1.2rem; letter-spacing: 0.1em; color: var(--ink); }
+  .rb-t small { font-size: 0.78rem; color: var(--ink-cap); }
+  .bottom-nav .lb-ic { width: 34px; height: 34px; margin-left: -6px; }
+  .bottom-nav a.nav-lb svg { width: 22px; height: 24px; }
+  main { max-width: 1180px; padding: 36px 48px 120px; }
+  /* 电脑：底部固定播放条（通栏） */
+  #mini.collapsed { left: 240px; right: 0; bottom: 0 !important; border-radius: 0; border-width: 1px 0 0; box-shadow: none; }
+  #mini.collapsed .dock { padding: 12px 32px; min-height: 76px; }
+  body[data-mode="od"] main { padding-bottom: 120px !important; }
+  body[data-view="count"] { padding-left: 0; }
+
+  /* 首页：问候一行 → 宽插画 → 三卡（接着听 / 接着读 / 今日念佛） → 直播 + 今日一句 */
+  #view-home { display: none; }
+  body[data-view="home"] #view-home { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 22px; }
+  #view-home > .greet, #view-home > .art-banner, #view-home > #homeCards { grid-column: 1 / -1; }
+  #view-home .greet { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 0; }
+  #view-home .g-hi { font-size: 2rem; font-weight: 600; color: var(--ink); }
+  #view-home .g-hi::after { content: ' · '; }
+  #view-home .g-sub { grid-column: 1 / -1; }
+  #view-home .g-date { font-size: 2rem; }
+  .tiles, #view-home .bloom-rule, #homeCards > .btn-primary, #homeCards > .btn-secondary { display: none !important; }
+  .home-wide { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+  #view-home .home-live { grid-column: 1; grid-row: 4; margin: 0; min-height: 150px; padding: 22px 26px; flex-wrap: wrap; align-content: center; }
+  #view-home .today-line { grid-column: 2; grid-row: 4; margin: 0; padding: 22px 26px; border-radius: var(--r-card); background: var(--card-solid); border: 1px solid var(--line); }
+  .hw-card { position: relative; padding: 20px 24px 22px; border-radius: var(--r-card); background: var(--card-solid); border: 1px solid var(--line); min-height: 170px; display: flex; flex-direction: column; gap: 6px; }
+  .hw-label { display: flex; justify-content: space-between; color: var(--ink-cap); font-size: 0.9rem; }
+  .hw-card strong { font-size: 1.2rem; font-weight: 600; }
+  .hw-card em { font-style: normal; color: var(--ink-cap); font-size: 0.9rem; }
+  .hw-link { color: var(--link); text-decoration: none; font-size: 0.92rem; }
+  .hw-bar { display: block; height: 5px; border-radius: 3px; background: var(--track); margin-top: 10px; width: calc(100% - 80px); overflow: hidden; }
+  .hw-bar i { display: block; height: 100%; background: var(--btn); }
+  .hw-blue i { background: var(--tile-3); }
+  .hw-play { position: absolute; right: 24px; bottom: 22px; width: 64px; height: 64px; border-radius: 50%; border: 0; background: var(--btn); color: var(--on-btn); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .hw-play svg { width: 26px; height: 26px; fill: currentColor; }
+  .hw-num { font-size: 2.6rem !important; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .hw-num small { font-size: 1rem; font-weight: 400; color: var(--ink-cap); }
+  .hw-go { width: auto; min-height: 48px; margin: auto 0 0 auto; padding: 8px 26px; }
+
+
+  /* 听经：三栏卡片（九色鹿主题配拱窗小插图） */
+  .flower-list.series-list { grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .flower-list.series-list > li { border: 0; }
+  .flower-list.series-list .series-card {
+    min-height: 116px; padding: 16px 18px; gap: 16px; align-items: center;
+    background: var(--card-solid); border: 1px solid var(--line); border-radius: var(--r-card);
+  }
+  .flower-list.series-list .series-card::before { display: none; }
+  .flower-list.series-list .go { display: none; }
+  .flower-list.series-list .series-card { flex-wrap: wrap; }
+  .flower-list.series-list .st { position: absolute; right: 18px; bottom: 30px; }
+  .sc-bar { display: block; height: 4px; border-radius: 2px; background: var(--track); margin-top: 10px; overflow: hidden; }
+  .sc-bar i { display: block; height: 100%; background: var(--btn); }
+
+  /* 阅读：正文 38–40 字宽 */
+  .reader, .rd-head, .reader-nav { max-width: 760px; }
+}
+
+.empty-note { text-align: center; color: var(--ink-cap); font-size: 0.95rem; line-height: 1.7; }
+.wk-none { text-align: center; color: var(--ink-cap); padding: 12px 0; }

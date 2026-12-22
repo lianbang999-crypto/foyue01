@@ -36,6 +36,10 @@ export default {
     if (url.pathname.startsWith('/audio/')) {
       return serveAudio(request, env, url);
     }
+    // 印光大师文钞并入文库（2026-12 改版）：同源转取 wenchao 站的静态数据
+    if (url.pathname.startsWith('/wc/data/')) {
+      return serveWenchao(request, url, ctx);
+    }
     if (url.pathname === '/api/ask') {
       return serveAsk(request, env, url, ctx);
     }
@@ -1790,4 +1794,38 @@ async function serveAudio(request, env, url) {
   }
 
   return new Response(request.method === 'HEAD' ? null : object.body, { status, headers });
+}
+
+/* ── 印光大师文钞：同源转取 ──
+   文钞站（Cloudflare Pages，wenchao.foyue.org）的 /data/books.json 与 /data/articles/<id>.json
+   原样转给本站前端，浏览器不跨域，进度、收藏、字号与讲记共用一套键。
+   只放行这两种路径（白名单式正则），其余一律 404，免得成了任人取用的通用代理。
+   边缘缓存：目录 1 小时、正文 1 天（文钞定稿内容，勘误时稍迟一点无妨）。 */
+const WC_ORIGIN = 'https://wenchao.foyue.org';
+const WC_PATH = /^\/wc\/data\/(books\.json|articles\/[a-z0-9]{1,8}-\d{1,4}\.json)$/;
+
+async function serveWenchao(request, url, ctx) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405 });
+  const m = url.pathname.match(WC_PATH);
+  if (!m) return new Response('Not Found', { status: 404 });
+  const cache = caches.default;
+  const key = new Request(`${url.origin}/wc/data/${m[1]}`);
+  let res = await cache.match(key);
+  if (res) return res;
+  let up;
+  try {
+    up = await fetch(`${WC_ORIGIN}/data/${m[1]}`, { cf: { cacheTtl: 3600, cacheEverything: true } });
+  } catch {
+    return new Response('{"error":"文钞站暂时连不上"}', { status: 502, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+  }
+  if (!up.ok) return new Response('{"error":"未找到"}', { status: up.status === 404 ? 404 : 502, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+  const maxAge = m[1] === 'books.json' ? 3600 : 86400;
+  res = new Response(up.body, {
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': `public, max-age=${maxAge}, s-maxage=${maxAge * 7}`,
+    },
+  });
+  ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
 }
