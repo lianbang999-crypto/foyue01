@@ -20,7 +20,7 @@ import {
 } from './sync.js';
 import { WEEK } from './const.js';
 import {
-  makePoster, makeLivePoster, makeQuotePoster, makeCountPoster, openPoster, setPosterRatio, posterDate, revokePoster,
+  makePoster, makeLivePoster, makeQuotePoster, makeCountPoster, makeCalendarPoster, openPoster, setPosterRatio, setPosterStyle, revokePoster,
   trimQuote, resetPoster, posterToBlob,
 } from './poster.js';
 import {
@@ -31,6 +31,7 @@ import {
 } from './ask.js';
 import { textOf, audioOf, audioCountIn } from './pairs.js';
 import * as WC from './wenchao.js';
+import { fayuOf, isFayuFav, toggleFayuFav, removeFayuFav, fayuFavs, calInfo } from './fayu.js';
 
 const audio = $('#audio');
 const SITE_TITLE = '佛乐 · 净土法音';
@@ -429,7 +430,7 @@ async function route() {
     if (seq !== routeSeq) return;   // 等待期间用户已换页，本次路由作废
   }
   let view = 'home', tab = 'home';
-  if (h.startsWith('#home')) { view = 'home'; tab = 'home'; buildHome(); }
+  if (h.startsWith('#home')) { view = 'home'; tab = 'home'; fayuOff = 0; buildHome(); }   // 回首页时法语卡回到今天
   else if (h.startsWith('#ting')) { view = 'ting'; tab = 'ting'; setSeg('ting'); buildTing(); }
   else if (h.startsWith('#shu')) { view = 'ting'; tab = 'ting'; setSeg('shu'); buildShu(); }
   else if (h.startsWith('#fohao')) { view = 'ting'; tab = 'ting'; setSeg('fohao'); buildFohao(); }
@@ -618,7 +619,7 @@ function tick() {
 }
 
 /* ================= 首页（2026-12 改版） =================
-   问候与日期 → 插画 → 直播一行 → 三色入口（听经 / 念佛 / 阅读，各带进度）→ 今日一句 → 接着听。
+   问候与日期 → 插画 → 直播一行 → 三色入口（听经 / 念佛 / 阅读，各带进度）→ 今日法语 → 接着听。
    莲宝下载、选佛谱移到「我的 → 别院」，佛号只在「听经 → 佛号」（A7）。 */
 
 function lastListen() {
@@ -667,23 +668,42 @@ function readCardHtml(label) {
     <span class="hc-go">续读 ›</span></a>`;
 }
 
-// 今日一句：按北京日期确定性取一句（天下同句）。每句都在站内讲记或文钞原文里逐字核对过，
-// href 指到出处那一篇，点开即读原文。
-const TODAY_LINES = [
-  ['语虽拙朴，义本佛经，若肯依行，其利无穷。', '印光大师《一函遍复》', '#read/s16/1'],
-  ['净土法门，三根普被，利钝全收。', '印光大师《一函遍复》', '#read/s16/1'],
-  ['至诚恳切，常念南无阿弥陀佛，时时刻刻，无令暂忘。', '印光大师《一函遍复》', '#read/s16/1'],
-  ['心不外驰，妄想渐息，佛念渐纯，功德最大。', '印光大师《一函遍复》', '#read/s16/1'],
-  ['敦伦尽分，闲邪存诚，诸恶莫作，众善奉行。', '印光大师《复蔡契诚居士书三》', '#wc/jx-002'],
-  ['真为生死，发菩提心，以深信愿，持佛名号。', '彻悟禅师', '#read/s15/1'],
-  ['都摄六根，净念相继。', '《大势至菩萨念佛圆通章》', '#read/s03/1'],
-  ['但得见弥陀，何愁不开悟。', '永明延寿大师', '#read/s33/1'],
-];
-function todayLine() {
-  const p = bjParts(nowMs());
-  let h = 0;
-  for (const ch of `${p.y}-${p.mo}-${p.d}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return TODAY_LINES[h % TODAY_LINES.length];
+// 今日法语：句库与选句规则在 fayu.js（按北京日期，一年一轮，天下同句）。
+// 首页卡可往前翻看过去 FAYU_BACK 天，翻到的那天也能收藏、分享。
+const FAYU_BACK = 30;
+let fayuOff = 0;   // 0 = 今天，-1 = 昨天 …
+function fayuDay(off = fayuOff) {
+  const ms = nowMs() + off * 86400000;
+  const p = bjParts(ms);
+  const key = `${p.y}-${String(p.mo).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
+  return { ms, p, key, item: fayuOf(p.y, p.mo, p.d) };
+}
+const FAYU_IC = {
+  prev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
+};
+function renderFayu() {
+  const box = $('#todayLine');
+  if (!box) return;
+  const { ms, item } = fayuDay();
+  const c = calInfo(ms, bjParts);
+  const fav = isFayuFav(item.t);
+  // 卡片一（设计稿「首页卡片 两种」）：左侧朱砂日期块 → 标题与农历 → 圣诞签（有才出）→ 法语（两行，点开看全文）→ 出处与操作
+  box.innerHTML = `<div class="fy-top">
+      <div class="fy-date" aria-hidden="true"><b>${c.d}</b><small>${c.week}</small></div>
+      <div class="fy-meta"><span class="fy-lbl">${fayuOff === 0 ? '今日法语' : '往日法语'}</span><span class="fy-lunar">${fayuOff === 0 ? '' : `${c.monthCn}${c.d}日 · `}${esc(c.lunar)}</span></div>
+      ${c.feast ? `<span class="fy-feast">${esc(c.feast)}</span>` : ''}
+    </div>
+    <blockquote class="fy-q" tabindex="0" title="点开看全文">${esc(item.t)}</blockquote>
+    <div class="fy-foot">
+      <a class="tl-src" href="${item.h}">${esc(item.s)}</a>
+      <span class="fy-act">`
+    + `<button class="fy-nav" data-fayu-prev aria-label="前一天的法语"${fayuOff <= -FAYU_BACK ? ' disabled' : ''}>${FAYU_IC.prev}</button>`
+    + `<button class="fy-nav" data-fayu-next aria-label="后一天的法语"${fayuOff >= 0 ? ' disabled' : ''}>${FAYU_IC.next}</button>`
+    + `<button class="fy-nav fy-fav${fav ? ' on' : ''}" data-fayu-fav aria-pressed="${fav}" aria-label="${fav ? '取消收藏这句法语' : '收藏这句法语'}">${FAYU_IC.star}</button>`
+    + `<button class="fy-share" data-share-today aria-label="把这句法语做成日历海报分享">分享日历 ›</button></span>
+    </div>`;
 }
 
 // 首页问候：早安 / 午安 / 晚安 + 今天是几月几日 + 农历与星期（农历用浏览器自带的历法，不另带一张表）
@@ -730,8 +750,7 @@ function buildHome() {
   $('#homeTiles').innerHTML = tiles.map((t) =>
     `<a class="tile ${t.cls}" href="${t.href}"><span class="tile-ic">${tileSvg(t.ic)}</span><strong>${t.name}</strong><em>${esc(t.sub)}</em></a>`).join('');
 
-  const [line, from, href] = todayLine();
-  $('#todayLine').innerHTML = `<figcaption>今日一句<button class="tl-share" data-share-today aria-label="把今日一句做成海报分享">分享</button></figcaption><blockquote>${esc(line)}</blockquote><a class="tl-src" href="${href}">${esc(from)}<span aria-hidden="true"> ›</span></a>`;
+  renderFayu();
 
   // 接着听（主按钮）/ 接着读（次按钮）：有足迹才出现；新访客给一个「开始听经」
   let html = '';
@@ -1221,7 +1240,7 @@ function favList() {
 }
 
 // 收藏总数（听经 + 阅读书签），我的页行数用
-function favCount() { return favList().length + (library ? bkList().length : 0); }
+function favCount() { return favList().length + (library ? bkList().length : 0) + fayuFavs().length; }
 // 收藏清单 HTML（听经 + 阅读，弹层内展示）
 function favsHtml() {
   const items = favList();
@@ -1239,6 +1258,13 @@ function favsHtml() {
         <span class="t">${esc(c.title)}<small>《${esc(s.title)}》</small></span>
         ${spec.startsWith('wc:') ? progLabelOf(c.path) : chapProgLabel(c)}
         <button class="fav-del" data-unbk="${spec}" aria-label="移除收藏">✕</button></li>`).join('') + '</ol>'
+    : '';
+  const fy = fayuFavs();
+  html += fy.length
+    ? '<p class="sheet-cat">法语</p><ol class="ep-list fav-list fayu-favs">' + fy.map((x, i) =>
+      `<li data-fyh="${esc(x.h || '')}">
+        <span class="t">${esc(x.t)}<small>${esc(x.s)}</small></span>
+        <button class="fav-del" data-unfayu="${i}" aria-label="移除收藏">✕</button></li>`).join('') + '</ol>'
     : '';
   return html;
 }
@@ -2923,7 +2949,7 @@ function renderTrailSheet() {
 }
 function renderFavsSheet() {
   $('#cntSheetBody').innerHTML = favsHtml()
-    || '<span class="empty-art arch-hills" aria-hidden="true"></span><p class="bk-note empty-note">还没有收藏。听经时点「收藏」、阅读时点书签，就会收在这里。</p>';
+    || '<span class="empty-art arch-hills" aria-hidden="true"></span><p class="bk-note empty-note">还没有收藏。听经时点「收藏」、阅读时点书签、首页法语点星，就会收在这里。</p>';
 }
 function renderDownloadsSheet() { $('#cntSheetBody').innerHTML = downloadsHtml(); }
 
@@ -3465,15 +3491,27 @@ function bindEvents() {
 
   // 续听卡（首页 / 足迹弹层共用 resumeListen 模块函数）
   $('#homeCards').addEventListener('click', (e) => { if (e.target.closest('[data-resume-listen]')) resumeListen(); });
-  // 今日一句：做成海报分享（9:16，带出处与农历日期，二维码指到原文）
+  // 今日法语：前后翻日、收藏、展开全文、做成日历海报分享（三种版式两种尺寸，二维码指到原文）
   $('#todayLine').addEventListener('click', (e) => {
+    if (e.target.closest('[data-fayu-prev]')) { fayuOff = Math.max(-FAYU_BACK, fayuOff - 1); renderFayu(); return; }
+    if (e.target.closest('[data-fayu-next]')) { fayuOff = Math.min(0, fayuOff + 1); renderFayu(); return; }
+    if (e.target.closest('[data-fayu-fav]')) {
+      const { key, item } = fayuDay();
+      const on = toggleFayuFav(item, key, setLS);
+      toast(on ? '已收进「我的收藏」' : '已取消收藏');
+      renderFayu();
+      return;
+    }
+    const q = e.target.closest('.fy-q');
+    if (q) { q.classList.toggle('open'); return; }
     if (!e.target.closest('[data-share-today]')) return;
-    const [line, from, href] = todayLine();
+    const { ms, item } = fayuDay();
+    const label = fayuOff === 0 ? '今日法语' : '法语';
     sharePayload = {
-      title: '今日一句', label: '今日一句', quote: line, srcLine: `—— ${from}`, date: posterDate(nowMs()),
-      text: `今日一句：${line}（${from}）`, url: `${location.origin}/${href}`, cta: '扫码 读原文',
+      title: label, label, quote: item.t, source: item.s, cal: calInfo(ms, bjParts),
+      text: `${label}：${item.t}（${item.s}）`, url: `${location.origin}/${item.h}`, cta: '扫码 读原文',
     };
-    openPoster(makeQuotePoster, posterPayload(sharePayload));
+    openPoster(makeCalendarPoster, posterPayload(sharePayload));   // 版式默认「撕页日历」，预览里可换长卷 / 直排
   });
 
   // 同修在此：发送留言 + 轻触法名改名
@@ -4183,6 +4221,10 @@ function bindEvents() {
       if (del) { delLS('fy.fav.' + del.dataset.unfav); updateFav(); renderFavsSheet(); renderWode(); return; }
       const unbk = e.target.closest('[data-unbk]');
       if (unbk) { delLS('fy.bk.' + unbk.dataset.unbk); renderFavsSheet(); renderWode(); return; }
+      const unfy = e.target.closest('[data-unfayu]');
+      if (unfy) { const x = fayuFavs()[Number(unfy.dataset.unfayu)]; if (x) removeFayuFav(x.t, setLS); renderFavsSheet(); renderWode(); renderFayu(); return; }
+      const fyh = e.target.closest('li[data-fyh]');
+      if (fyh) { if (fyh.dataset.fyh) { closeCntSheet(); location.hash = fyh.dataset.fyh; } return; }
       const bkr = e.target.closest('li[data-bkr]');
       if (bkr) { closeCntSheet(); const v = bkr.dataset.bkr; location.hash = v.startsWith('wc/') ? '#wc/' + v.slice(3) : '#read/' + v; return; }
       const li = e.target.closest('li[data-fs]');
@@ -4324,6 +4366,10 @@ function bindEvents() {
   $('#posterSizes').addEventListener('click', (e) => {
     const b = e.target.closest('[data-ratio]');
     if (b) setPosterRatio(b.dataset.ratio);
+  });
+  $('#posterStyles').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-style]');
+    if (b && !b.disabled) setPosterStyle(b.dataset.style);
   });
   $('#posterOverlay').addEventListener('click', (e) => { if (e.target === $('#posterOverlay')) closePoster(); });
   // 分享至社交软件：走系统分享面板（微信等均在其中）；不支持的环境按钮不显示
@@ -4688,7 +4734,7 @@ function updateMediaSession(ep, tag) {
     album: `${ep.seriesTitle}${tag ? ' · ' + tag : ''} · 佛乐`,
     // 锁屏封面：品牌标志（宣纸底方图），多尺寸供系统挑选
     artwork: [
-      { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { src: '/icon-192.png?v=lb1', sizes: '192x192', type: 'image/png' },
       { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
     ],
   });

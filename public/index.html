@@ -13,13 +13,13 @@
 <meta property="og:url" content="https://foyue.org/">
 <meta property="og:site_name" content="佛乐 · 净土法音">
 <meta property="og:locale" content="zh_CN">
-<meta property="og:image" content="https://foyue.org/img/og-cover.png">
+<meta property="og:image" content="https://foyue.org/img/og-cover.png?v=lb1">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="佛乐 · 净土法音">
 <meta name="twitter:description" content="净土法音道场：听经、阅读、念佛与问莲宝。">
-<meta name="twitter:image" content="https://foyue.org/img/og-cover.png">
+<meta name="twitter:image" content="https://foyue.org/img/og-cover.png?v=lb1">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -31,7 +31,7 @@
       "url": "https://foyue.org/",
       "logo": {
         "@type": "ImageObject",
-        "url": "https://foyue.org/img/logo-full.png"
+        "url": "https://foyue.org/img/logo-full.png?v=lb1"
       }
     },
     {
@@ -69,9 +69,9 @@
 }
 </script>
 <meta name="theme-color" content="#efe7d4">
-<link rel="icon" href="/favicon.png" type="image/png" sizes="96x96">
+<link rel="icon" href="/favicon.png?v=lb1" type="image/png" sizes="96x96">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=lb1">
 <!-- 样式源码按板块分在 css/ 下的 12 个文件里，由 Worker 拼成这一份下发。
      分开下发要多传 9.4 KB（各自压缩丢了跨文件的重复模式），
      而 CSS 阻塞渲染，慢网下这些字节就是白屏时间。拼装顺序见 worker/css.js。 -->
@@ -106,10 +106,9 @@
 
 <header class="top">
   <a class="brand" href="#home">
-    <!-- 纸墨主题：飞天伎乐圆章；九色鹿主题：朱砂白文印「佛乐」（CSS 按主题二选一） -->
+    <!-- 2026-12 换标：一笔莲苞（与莲宝 app 图示同形），两个主题共用 -->
     <span class="lotus" aria-hidden="true"></span>
-    <span class="seal seal-fy" aria-hidden="true"><i>佛</i><i>乐</i></span>
-    <span class="brand-text">
+        <span class="brand-text">
       <strong>佛乐</strong>
       <small>净土法音</small>
     </span>
@@ -118,7 +117,7 @@
 
 <main id="main" tabindex="-1">
 
-  <!-- 首页（2026-12 改版）：问候与日期 → 插画横幅 → 直播一行 → 三色入口 → 今日一句 → 接着听 -->
+  <!-- 首页（2026-12 改版）：问候与日期 → 插画横幅 → 直播一行 → 三色入口 → 今日法语 → 接着听 -->
   <section id="view-home" class="view">
     <div class="greet">
       <p class="g-hi" id="homeHi">早安</p>
@@ -148,7 +147,7 @@
 
     <div class="bloom-rule" aria-hidden="true"></div>
 
-    <!-- 今日一句：按北京日期从下面的句库里确定性取一句（句子均出自站内讲记与文钞原文） -->
+    <!-- 今日法语：按北京日期从 js/fayu.js 的句库里取一句（天下同句），可往前翻、收藏、分享 -->
     <figure class="today-line" id="todayLine"></figure>
 
     <!-- 接着听 / 接着读：有足迹才出现 -->
@@ -371,6 +370,12 @@
     <!-- 别院：同源分站（各自独立站点，新窗打开，本站数据互不相通） -->
     <h3 class="wode-sub">别院</h3>
     <div class="wode-group">
+      <!-- 莲宝 App（安卓 App 与网页版，官网 lotus.foyue.org 简体页）。与本站底栏的「莲宝」问答不是一回事 -->
+      <a class="wode-row wode-ext" href="https://lotus.foyue.org/hans/" target="_blank" rel="noopener">
+        <span class="wr-ic wr-lotus" aria-hidden="true"><svg aria-hidden="true" viewBox="250 180 524 660"><path fill="#C1340F" d="M526,200 C687,360 712,560 512,720 C322,570 342,380 526,200 Z"/><path fill="#266852" d="M270,808 C370,766 650,768 754,792 C650,814 390,830 270,808 Z"/></svg></span>
+        <span class="wr-t">莲宝 App<small>念佛 · 读经 · 听经 · 手帐，安卓 App 与网页版</small></span>
+        <span class="wr-go wr-out" aria-hidden="true">↗</span>
+      </a>
       <a class="wode-row wode-ext" href="https://wenchao.foyue.org/" target="_blank" rel="noopener">
         <span class="wr-ic wr-seal" aria-hidden="true">文钞</span>
         <span class="wr-t">印光法师文钞（独立站）<small>文白对照 · 也可在本站「文库」读</small></span>
@@ -858,6 +863,11 @@
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
     </button>
     <img id="posterImg" alt="分享海报">
+    <div class="poster-sizes poster-styles" id="posterStyles" role="group" aria-label="日历版式" hidden>
+      <button data-style="乙">撕页日历</button>
+      <button data-style="甲">长卷横幅</button>
+      <button data-style="丙">直排</button>
+    </div>
     <div class="poster-sizes" id="posterSizes" role="group" aria-label="海报尺寸">
       <button data-ratio="9:16">9:16 竖图</button>
       <button data-ratio="4:5">4:5</button>
@@ -913,7 +923,7 @@
 <!-- 导航：手机为底部五格；宽屏（≥600px）变左侧栏，另显品牌与「问莲宝」 -->
 <nav class="bottom-nav" aria-label="页面切换">
   <a class="rail-brand" href="#home" aria-label="佛乐 · 首页">
-    <span class="lotus" aria-hidden="true"></span><span class="seal seal-fy" aria-hidden="true"><i>佛</i><i>乐</i></span><span class="rb-t"><strong>佛乐</strong><small>净土法音</small></span>
+    <span class="lotus" aria-hidden="true"></span><span class="rb-t"><strong>佛乐</strong><small>净土法音</small></span>
   </a>
   <a href="#home" data-tab="home">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 10.5C6 9.6 9.5 7.2 12 4c2.5 3.2 6 5.6 9.5 6.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5.5h4V20"/></svg>
@@ -930,6 +940,10 @@
   <a href="#wode" data-tab="wode">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.2-4 4-6 7.5-6s6.3 2 7.5 6"/></svg>
     <span>我的</span></a>
+  <!-- 宽屏侧栏底部：莲宝 App 官网（新窗打开；手机底栏不显示，手机上入口在「我的 · 别院」） -->
+  <a class="rail-ext" href="https://lotus.foyue.org/hans/" target="_blank" rel="noopener" aria-label="莲宝 App（新窗口打开）">
+    <span class="re-ic" aria-hidden="true"><svg aria-hidden="true" viewBox="250 180 524 660"><path fill="#C1340F" d="M526,200 C687,360 712,560 512,720 C322,570 342,380 526,200 Z"/><path fill="#266852" d="M270,808 C370,766 650,768 754,792 C650,814 390,830 270,808 Z"/></svg></span>
+    <span>莲宝 App<small class="re-out" aria-hidden="true"> ↗</small></span></a>
 </nav>
 <div class="band-mount" aria-hidden="true"></div>
 

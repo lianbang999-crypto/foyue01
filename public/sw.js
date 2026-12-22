@@ -2,7 +2,7 @@
 // 音频（/audio/*，Range 分段）与问道接口（/api/*）不经缓存，永远直连网络。
 // 改动壳资源清单或需要强制刷新客户端缓存时，把 VER 加一。
 
-const VER = 'fy-v58';   // 2026-12 海报对齐设计稿、电脑播放条、阅读右栏
+const VER = 'fy-v59';   // 2026-12 换标一笔莲苞、今日法语
 const SHELL = [
   '/js/analytics.js?v=20261009-stats1',
   '/',
@@ -23,11 +23,12 @@ const SHELL = [
   '/js/appinstall.js',
   '/js/pairs.js',
   '/js/wenchao.js',
-  '/favicon.png',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/img/logo-mark.png',
-  '/img/logo-mark-night.png',
+  '/js/fayu.js',
+  '/favicon.png?v=lb1',
+  '/icon-192.png?v=lb1',
+  '/icon-512.png?v=lb1',
+  '/img/logo-mark.png?v=lb1',
+  '/img/logo-mark-night.png?v=lb1',
   '/manifest.webmanifest',
 ];
 
