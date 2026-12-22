@@ -31,7 +31,7 @@ import {
 } from './ask.js';
 import { textOf, audioOf, audioCountIn } from './pairs.js';
 import * as WC from './wenchao.js';
-import { fayuOf, isFayuFav, toggleFayuFav, removeFayuFav, fayuFavs, calInfo } from './fayu.js';
+import { fayuOf, isFayuFav, toggleFayuFav, removeFayuFav, fayuFavs, calInfo, lunarOf } from './fayu.js';
 
 const audio = $('#audio');
 const SITE_TITLE = '佛乐 · 净土法音';
@@ -693,7 +693,7 @@ function renderFayu() {
   box.innerHTML = `<div class="fy-top">
       <div class="fy-date" aria-hidden="true"><b>${c.d}</b><small>${c.week}</small></div>
       <div class="fy-meta"><span class="fy-lbl">${fayuOff === 0 ? '今日法语' : '往日法语'}</span><span class="fy-lunar">${fayuOff === 0 ? '' : `${c.monthCn}${c.d}日 · `}${esc(c.lunar)}</span></div>
-      ${c.feast ? `<span class="fy-feast">${esc(c.feast)}</span>` : ''}
+      ${c.tag ? `<span class="fy-feast${c.feast ? '' : ' is-zhai'}">${esc(c.tag)}</span>` : ''}
     </div>
     <blockquote class="fy-q" tabindex="0" title="点开看全文">${esc(item.t)}</blockquote>
     <div class="fy-foot">
@@ -718,15 +718,9 @@ function renderGreeting(p) {
   const hi = p.h < 5 ? '夜深了' : p.h < 11 ? '早安' : p.h < 13 ? '午安' : p.h < 18 ? '下午好' : '晚上好';
   $('#homeHi').textContent = hi;
   $('#homeDate').textContent = `今天是${cnN(p.mo)}月${cnDayName(p.d)}日`;
-  let lunar = '';
-  try {
-    const parts = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'long', day: 'numeric' })
-      .formatToParts(new Date(nowMs()));
-    const yn = parts.find((x) => x.type === 'yearName')?.value || '';
-    const mo = parts.find((x) => x.type === 'month')?.value || '';
-    const dd = Number(parts.find((x) => x.type === 'day')?.value);
-    if (yn && mo && dd) lunar = `${yn}年${mo}${cnDayName(dd)} · `;
-  } catch { /* 老内核不认农历就只写星期 */ }
+  // 农历与法语卡、日历海报同一个来源（fayu.js 的 lunarOf 带着对浏览器历法差错的改正）
+  const l = lunarOf(p.y, p.mo, p.d);
+  const lunar = l ? `${l.yn ? l.yn + '年' : ''}${l.mo}${cnDayName(l.dd)} · ` : '';   // 老内核不认农历就只写星期
   $('#homeLunar').textContent = `${lunar}星期${WEEK[p.day]}`;
 }
 

@@ -1,34 +1,27 @@
-// 今日法语句库（2026-12 起，首页「今日法语」与日后的日历海报共用）。
+// 今日法语（2026-12 起，首页「今日法语」与日历海报共用）。
 //
-// 选句规则：按北京日期的「一年中第几天」取一句（第 1 天取第 0 句，依次往后），
-// 同一天天下同句；句库满 365 句时一年恰好一轮，句数不足时按句数循环。
+// 句库在 fayu-data.js（由 scripts/build-fayu.py 依 scripts/fayu-365.json 生成）：
+// 365 句取自《印光大师文钞》与《嘉言录》，由净土义理顾问逐字对照原文选出，简体照站内文钞的写法。
 //
-// ⚠ 现在只有 8 句种子（原「今日一句」的句子，均在站内讲记或文钞原文里逐字核对过），
-//   约 8 天一轮。正式的 365 句（取自《印光法师文钞》）由净土义理顾问挑选、核对后补进来，
-//   届时整段替换 FAYU 即可，其余代码不用动。
+// 选句规则：按北京日期的「一年中第几天」取一句（第 1 天取第 1 句），同一天天下同句，一年一轮
+//（闰年第 366 天回到第 1 句）。遇佛菩萨纪念日（FEAST_DAYS，农历）改用那天配好的句子。
 //
 // 字段：t 法语原文 · s 出处（显示用）· h 站内原文的链接（点出处即读原文）
-export const FAYU = [
-  { t: '语虽拙朴，义本佛经，若肯依行，其利无穷。', s: '印光大师《一函遍复》', h: '#read/s16/1' },
-  { t: '净土法门，三根普被，利钝全收。', s: '印光大师《一函遍复》', h: '#read/s16/1' },
-  { t: '至诚恳切，常念南无阿弥陀佛，时时刻刻，无令暂忘。', s: '印光大师《一函遍复》', h: '#read/s16/1' },
-  { t: '心不外驰，妄想渐息，佛念渐纯，功德最大。', s: '印光大师《一函遍复》', h: '#read/s16/1' },
-  { t: '敦伦尽分，闲邪存诚，诸恶莫作，众善奉行。', s: '印光大师《复蔡契诚居士书三》', h: '#wc/jx-002' },
-  { t: '真为生死，发菩提心，以深信愿，持佛名号。', s: '彻悟禅师', h: '#read/s15/1' },
-  { t: '都摄六根，净念相继。', s: '《大势至菩萨念佛圆通章》', h: '#read/s03/1' },
-  { t: '但得见弥陀，何愁不开悟。', s: '永明延寿大师', h: '#read/s33/1' },
-];
-
-// 句库是否还只是种子（日后补满 365 句时改成 false）
-export const FAYU_SEED_ONLY = true;
+import { FAYU, FAYU_SPARE, FEAST_DAYS } from './fayu-data.js';
+export { FAYU };
 
 // 北京日期（y, mo, d）是当年第几天（1 起）
 export function dayOfYear(y, mo, d) {
   return Math.round((Date.UTC(y, mo - 1, d) - Date.UTC(y, 0, 1)) / 86400000) + 1;
 }
 
-// 某个北京日期的法语
+// 某个北京日期的法语：纪念日用配句，其余按日序
 export function fayuOf(y, mo, d) {
+  const f = feastOf(lunarOf(y, mo, d));
+  if (f) {
+    const q = typeof f.q === 'string' ? FAYU_SPARE[Number(f.q.slice(1)) - 1] : FAYU[f.q - 1];
+    if (q) return q;
+  }
   return FAYU[(dayOfYear(y, mo, d) - 1) % FAYU.length];
 }
 
@@ -59,17 +52,73 @@ const lunarDayName = (d) => d <= 10 ? '初' + cnNum(d) : d < 20 ? cnNum(d) : d =
 const LUNAR_MONTH = { 正月: 1, 二月: 2, 三月: 3, 四月: 4, 五月: 5, 六月: 6, 七月: 7, 八月: 8, 九月: 9, 十月: 10, 十一月: 11, 冬月: 11, 十二月: 12, 腊月: 12 };
 const WEEK_CN = '日一二三四五六';
 
-// ⚠ 占位：只列几个常见的圣诞日，正式的圣诞与斋日表由净土义理顾问核对后替换（键为「农历月-日」）
-export const FEASTS = {
-  '1-1': '弥勒菩萨圣诞',
-  '2-19': '观世音菩萨圣诞',
-  '4-8': '释迦牟尼佛圣诞',
-  '6-19': '观世音菩萨成道日',
-  '7-30': '地藏菩萨圣诞',
-  '9-19': '观世音菩萨出家日',
-  '11-17': '阿弥陀佛圣诞',
-  '12-8': '释迦牟尼佛成道日',
-};
+const lunarFmt = (() => {
+  try { return new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'long', day: 'numeric' }); } catch { return null; }
+})();
+const lunarCache = new Map();
+/** 北京日期的农历：{ yn 年名, mo 月名, m 月序（闰月为 0）, dd 日, last 是否本月最后一天 }；老内核不认农历时为 null */
+// 浏览器的中国历法（ICU）在朔日落在北京时间午夜前后时会差一天。已知的差错在这里照官方历表改正：
+// 2027 年春节是 2 月 6 日（香港天文台公历农历对照表），ICU 算成 2 月 7 日，于是丙午年腊月多出一个三十、
+// 丁未年正月少一天。以后再发现，照样加一段：from/to 为公历起讫（含），这段日子都属 mo 月，from 那天是初一。
+const LUNAR_FIX = [
+  { from: [2027, 2, 6], to: [2027, 3, 7], yn: '丁未', mo: '正月' },
+];
+const utcDay = (y, mo, d) => Date.UTC(y, mo - 1, d) / 86400000;
+function lunarRaw(y, mo, d) {
+  const t = utcDay(y, mo, d);
+  for (const f of LUNAR_FIX) {
+    const a = utcDay(...f.from), b = utcDay(...f.to);
+    if (t >= a && t <= b) return { yn: f.yn, mo: f.mo, m: LUNAR_MONTH[f.mo] || 0, dd: t - a + 1 };
+  }
+  if (!lunarFmt) return null;
+  const parts = lunarFmt.formatToParts(new Date(Date.UTC(y, mo - 1, d, 4)));   // 北京正午，避开跨日
+  const yn = parts.find((x) => x.type === 'yearName')?.value || '';
+  const mn = parts.find((x) => x.type === 'month')?.value || '';
+  const dd = Number(parts.find((x) => x.type === 'day')?.value);
+  if (!mn || !dd) return null;
+  const leap = mn.startsWith('闰');
+  return { yn, mo: mn, m: leap ? 0 : (LUNAR_MONTH[mn] || 0), dd };
+}
+const addDay = (y, mo, d, n) => { const t = new Date(Date.UTC(y, mo - 1, d + n)); return [t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()]; };
+export function lunarOf(y, mo, d) {
+  const k = `${y}-${mo}-${d}`;
+  if (lunarCache.has(k)) return lunarCache.get(k);
+  let r = null;
+  try {
+    r = lunarRaw(y, mo, d);
+    if (r) {
+      const nx = lunarRaw(...addDay(y, mo, d, 1));
+      r.last = !!nx && nx.dd === 1;
+      // 小月（只有廿九天）：月底几天要看这个月有没有三十
+      r.short = false;
+      if (r.dd >= 27) {
+        const at29 = addDay(y, mo, d, 29 - r.dd);
+        const after = lunarRaw(...addDay(...at29, 1));
+        r.short = !!after && after.dd === 1;
+      }
+    }
+  } catch { r = null; }
+  if (lunarCache.size > 400) lunarCache.clear();
+  lunarCache.set(k, r);
+  return r;
+}
+
+/** 佛菩萨纪念日（闰月不算） */
+function feastOf(l) {
+  if (!l || !l.m) return null;
+  return FEAST_DAYS[`${l.m}-${l.dd}`] || (l.last ? FEAST_DAYS[`${l.m}-last`] : null) || null;
+}
+
+/** 斋日（依印光大师《一函遍复》夹注）：六斋初八、十四、十五、廿三、廿九、三十；十斋再加初一、十八、廿四、廿八。
+ *  遇小月「即尽前一日持之」：没有三十，月底几天各往前挪一日。 */
+function zhaiOf(l) {
+  if (!l) return '';
+  const six = l.short ? [8, 14, 15, 23, 28, 29] : [8, 14, 15, 23, 29, 30];
+  const ten = l.short ? [1, 18, 24, 27] : [1, 18, 24, 28];
+  if (six.includes(l.dd)) return '斋日';
+  if (ten.includes(l.dd)) return '十斋日';
+  return '';
+}
 
 /** 某一刻（毫秒）的北京日期信息：公历、星期、农历、圣诞 */
 export function calInfo(ms, bjParts) {
@@ -78,24 +127,19 @@ export function calInfo(ms, bjParts) {
     y: p.y, mo: p.mo, d: p.d,
     monthCn: cnNum(p.mo) + '月',                 // 十二月
     week: '星期' + WEEK_CN[p.day],               // 星期五
-    lunarYear: '', lunarMonth: '', lunarDay: '', lunar: '', feast: '',
+    lunarYear: '', lunarMonth: '', lunarDay: '', lunar: '', feast: '', zhai: '', tag: '',
   };
-  try {
-    const at = new Date(Date.UTC(p.y, p.mo - 1, p.d, 4));   // 北京正午，避开跨日
-    const yp = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'long', day: 'numeric' }).formatToParts(at);
-    const yn = yp.find((x) => x.type === 'yearName')?.value || '';
-    const mo = yp.find((x) => x.type === 'month')?.value || '';
-    const dd = Number(yp.find((x) => x.type === 'day')?.value);
-    if (mo && dd) {
-      info.lunarYear = yn ? yn + '年' : '';
-      info.lunarMonth = mo;
-      info.lunarDay = lunarDayName(dd);
-      info.lunar = mo + lunarDayName(dd);         // 十一月十七
-      const leap = mo.startsWith('闰');
-      const m = LUNAR_MONTH[mo.replace(/^闰/, '')];
-      if (m && !leap) info.feast = FEASTS[`${m}-${dd}`] || '';
-    }
-  } catch { /* 老内核不认农历：只留公历与星期 */ }
+  const l = lunarOf(p.y, p.mo, p.d);
+  if (l) {
+    info.lunarYear = l.yn ? l.yn + '年' : '';
+    info.lunarMonth = l.mo;
+    info.lunarDay = lunarDayName(l.dd);
+    info.lunar = l.mo + lunarDayName(l.dd);           // 十一月十七
+    info.feast = feastOf(l)?.name || '';               // 佛菩萨纪念日
+    info.zhai = zhaiOf(l);                             // 斋日 / 十斋日
+    // 卡片与海报上的小签：纪念日优先，否则标斋日（十斋日只在纪念日、六斋日之外标出）
+    info.tag = info.feast || info.zhai;
+  }
   return info;
 }
 

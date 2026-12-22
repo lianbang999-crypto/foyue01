@@ -172,6 +172,7 @@ body {
 .fy-meta .fy-lunar { color: var(--ink-cap); font-size: 0.84rem; }
 .fy-feast { flex: none; align-self: flex-start; color: var(--c-zhusha, #C1340F); font-size: 0.82rem; display: inline-flex; align-items: center; gap: 5px; }
 .fy-feast::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.fy-feast.is-zhai { color: var(--c-shilv, #266852); }
 .today-line .fy-q {
   margin: 12px 0 6px; font-size: 1.06rem; line-height: 1.75; letter-spacing: 0.04em; cursor: pointer;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;

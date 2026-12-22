@@ -10,6 +10,7 @@
 
 import { $, toast } from './util.js';
 import { bjParts } from './station.js';
+import { lunarOf } from './fayu.js';
 
 /* 配色：九色鹿主题浅色（jsl.css）原值。分享落地的聊天窗背景不可控，海报一律用浅底。 */
 const POSTER = {
@@ -227,6 +228,7 @@ function fitLines(ctx, text, maxW, maxH, maxSize, minSize, lh, weight = '') {
 // 逐字换行（中文无空格），超出行数截断加省略号。
 // 数字与西文按整串走，否则「第01讲」会断成「第0 / 1讲」、时间与卷号同理；
 // 单串本身就超过行宽时（极长英文）才退回逐字断。
+const NO_LINE_START = /^[，。；：！？、」』）》”’…]$/;
 function wrapLines(ctx, text, maxW, maxLines) {
   const out = [];
   let line = '';
@@ -234,7 +236,8 @@ function wrapLines(ctx, text, maxW, maxLines) {
   const push = (tk) => {
     const blank = /^\s$/.test(tk);
     if (!line && blank) return;                  // 行首不留空格
-    if (line && ctx.measureText(line + tk).width > maxW) {
+    // 标点不落行首：句读、收引号等放不下时挂在本行末尾（标点窄，略出一点看不出来）
+    if (line && ctx.measureText(line + tk).width > maxW && !NO_LINE_START.test(tk)) {
       out.push(line);
       line = blank ? '' : tk;                    // 断在空格上时把它丢掉，别带到下一行开头
     } else line += tk;
@@ -544,7 +547,7 @@ function drawArch(ctx, im, x, y, w) {
 /* 甲 长卷横幅：上方一大片九色鹿长卷 → 朱砂大日期 + 年月 / 星期 / 农历 → 法语 → 出处 */
 async function calScroll(p, ratio) {
   const c = p.cal;
-  const f = await calFrame(ratio, p, `${p.quote}${p.source}${c.feast}${c.lunarYear}${c.lunar}${c.week}${c.monthCn}`, { scroll: true });
+  const f = await calFrame(ratio, p, `${p.quote}${p.source}${c.tag}${c.lunarYear}${c.lunar}${c.week}${c.monthCn}`, { scroll: true });
   const { ctx, T, H } = f;
   const sq = ratio === '1:1';
   const bh = Math.round(H * (sq ? 0.30 : ratio === '4:5' ? 0.34 : 0.40));
@@ -562,7 +565,7 @@ async function calScroll(p, ratio) {
   ctx.font = `${fs}px ${KAI}`;
   const rows = [`${c.y} · ${c.monthCn}`, c.week, `${c.lunarYear} ${c.lunar}`.trim()];
   rows.forEach((r, i) => ctx.fillText(T(r), rx, y + big * 0.22 + fs * 0.9 + i * fs * 1.45));
-  if (c.feast) drawFeastChip(ctx, T(c.feast), W - x, y + big * 0.2, sq ? 28 : 32, 'right');
+  if (c.tag) drawFeastChip(ctx, T(c.tag), W - x, y + big * 0.2, sq ? 28 : 32, 'right');
   // 分隔线压在大字与右侧三行两者的下缘之下
   y += Math.max(big * 0.86, big * 0.22 + fs * 0.9 + 2 * fs * 1.45 + fs * 0.3) + (sq ? 26 : 40);
   // 分隔线 + 正中一朵小花
@@ -587,7 +590,7 @@ async function calScroll(p, ratio) {
 async function calTear(p, ratio) {
   const c = p.cal;
   const sq = ratio === '1:1';
-  const f = await calFrame(ratio, p, `${p.quote}${p.source}${c.feast}${c.lunarYear}${c.lunar}${c.week}${c.monthCn}${c.y}`, { arch: true });
+  const f = await calFrame(ratio, p, `${p.quote}${p.source}${c.tag}${c.lunarYear}${c.lunar}${c.week}${c.monthCn}${c.y}`, { arch: true });
   const { ctx, T } = f;
   const barH = sq ? 92 : 120;
   ctx.fillStyle = POSTER.zhusha;
@@ -613,7 +616,7 @@ async function calTear(p, ratio) {
     ctx.font = `36px ${KAI}`;
     ctx.fillText(T(c.week), cx, barH + 380);
     if (c.lunar) ctx.fillText(T(c.lunar), cx, barH + 432);
-    if (c.feast) drawFeastChip(ctx, T(c.feast), cx, barH + 490, 28, 'center');
+    if (c.tag) drawFeastChip(ctx, T(c.tag), cx, barH + 490, 28, 'center');
     ctx.strokeStyle = POSTER.rule;
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(530, barH + 70); ctx.lineTo(530, f.bottom - 10); ctx.stroke();
@@ -644,7 +647,7 @@ async function calTear(p, ratio) {
   ctx.fillStyle = POSTER.ink2;
   ctx.font = `${r45 ? 34 : 40}px ${KAI}`;
   ctx.fillText(T([c.week, c.lunar].filter(Boolean).join(' · ')), W / 2, y);
-  if (c.feast) { y += r45 ? 56 : 80; drawFeastChip(ctx, T(c.feast), W / 2, y - 12, r45 ? 28 : 32, 'center'); }
+  if (c.tag) { y += r45 ? 56 : 80; drawFeastChip(ctx, T(c.tag), W / 2, y - 12, r45 ? 28 : 32, 'center'); }
   y += r45 ? 40 : 60;
   if (!r45) { const archW = 300; y += drawArch(ctx, f.arch, (W - archW) / 2, y, archW) + 50; }
   const mw = W - 200;
@@ -687,7 +690,7 @@ export function calVerticalOk(text) { return Array.from(String(text || '')).leng
 async function calVertical(p, ratio) {
   const c = p.cal;
   const sq = ratio === '1:1';
-  const f = await calFrame(ratio, p, `${p.quote}${p.source}${c.feast}${c.lunar}${c.week}${c.monthCn}`, { arch: true });
+  const f = await calFrame(ratio, p, `${p.quote}${p.source}${c.tag}${c.lunar}${c.week}${c.monthCn}`, { arch: true });
   const { ctx, T, H } = f;
   // 顶边也压一道山形带
   if (f.band) { const bh = 44, tw = f.band.width * (bh / f.band.height); for (let x = 0; x < W; x += tw - 1) ctx.drawImage(f.band, x, 0, tw, bh); }
@@ -709,10 +712,10 @@ async function calVertical(p, ratio) {
   ctx.fillStyle = POSTER.ink3;
   ctx.font = `${sq ? 24 : 30}px ${KAI}`;
   vy = vColumn(ctx, T(c.lunar), bx + bw / 2, vy, sq ? 24 : 30, sq ? 28 : 36);
-  if (c.feast) {
+  if (c.tag) {
     ctx.fillStyle = POSTER.zhusha;
     ctx.font = `${sq ? 22 : 28}px ${KAI}`;
-    vColumn(ctx, T(c.feast), bx + bw / 2, vy + 24, sq ? 22 : 28, sq ? 26 : 34);
+    vColumn(ctx, T(c.tag), bx + bw / 2, vy + 24, sq ? 22 : 28, sq ? 26 : 34);
   }
   // 法语：从日期块左边起，往左一栏栏排
   const top = by + 10, colBottom = sq ? f.bottom - 90 : Math.round(H * 0.47);
@@ -762,14 +765,8 @@ export function posterDate(ms) {
   const N = '零一二三四五六七八九';
   const cn = (n) => n <= 10 ? (n === 10 ? '十' : N[n]) : n < 20 ? '十' + N[n % 10] : N[Math.floor(n / 10)] + '十' + (n % 10 ? N[n % 10] : '');
   const dn = (d) => d <= 10 ? '初' + cn(d) : d < 20 ? cn(d) : d === 20 ? '二十' : d < 30 ? '廿' + N[d - 20] : '三十';
-  let lunar = '';
-  try {
-    const parts = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'long', day: 'numeric' }).formatToParts(new Date(ms));
-    const yn = parts.find((x) => x.type === 'yearName')?.value;
-    const mo = parts.find((x) => x.type === 'month')?.value;
-    const dd = Number(parts.find((x) => x.type === 'day')?.value);
-    if (yn && mo && dd) lunar = `${yn}年${mo}${dn(dd)} · `;
-  } catch { /* 老内核 */ }
+  const l = lunarOf(p.y, p.mo, p.d);   // 同 fayu.js：带着对浏览器历法差错的改正
+  const lunar = l ? `${l.yn}年${l.mo}${dn(l.dd)} · ` : '';
   return `${lunar}${cn(p.mo)}月${dn(p.d)}日`;
 }
 
