@@ -131,7 +131,11 @@ async function init() {
   route();
   tick();
   setInterval(tick, 1000);
-  ensureLibrary().catch(() => { /* 预取失败静默：进入相关页时会重试 */ });
+  // 文库与问答数据（约 230KB）等首屏画完、手机空下来再预取，不和首屏的字体、插画抢网速；
+  // 直接打开文库 / 莲宝 / 阅读页的，route() 里会立刻去取，不受这里的等待影响
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
+  const prefetch = () => idle(() => ensureLibrary().catch(() => { /* 预取失败静默：进入相关页时会重试 */ }), { timeout: 6000 });
+  if (document.readyState === 'complete') prefetch(); else addEventListener('load', prefetch, { once: true });
   // 语言偏好：繁体走字表转换，外文走 AI 词典（均接管后续动态内容）
   const lang = getLang();
   applyLangRow(lang);
@@ -2880,7 +2884,11 @@ function renderWode() {
   const tot = njGrandTotal();
   $('#whTotal').textContent = tot >= 100000 ? Math.round(tot / 10000) + '万' : tot.toLocaleString();
   $('#whListen').textContent = listenMonthLabel();
-  $('#wodeNote').textContent = `念佛已连续 ${njStreak()} 日 · 资料只存在这台手机上`;
+  // 还没有任何记录（没念过、本月没听过）：收起满屏的 0，换一张「今天念第一声」引导卡
+  const fresh = tot === 0 && !(Number(localStorage.getItem(listenMonthKey())) > 0) && njStreak() === 0;
+  $('#wodeStats').hidden = fresh;
+  $('#wodeStart').hidden = !fresh;
+  $('#wodeNote').textContent = fresh ? '资料只存在这台手机上' : `念佛已连续 ${njStreak()} 日 · 资料只存在这台手机上`;
   const rtMin = Math.floor((Number(localStorage.getItem('fy.rt.' + k)) || 0) / 60);
   // 段内空格用不断行空格：窄屏折行只许断在「·」上，
   // 否则会折出「连续 1 ／ 日」这样数与量词分家的孤字
@@ -4486,9 +4494,16 @@ function bindEvents() {
   $('#askText').addEventListener('input', () => { growInput(); syncAskUI(); });
   $('#askBack').addEventListener('click', () => { location.hash = askBackHash; });
   // 依据三选一（大安法师文库 / 印光法师文钞 / 两者都看）与语音提问
+  // 手机上三选一平时收起，点输入框左边的小钮才展开；选好即收
+  const dock = document.querySelector('.ask-dock');
+  const setBasisOpen = (open) => {
+    dock.classList.toggle('basis-open', open);
+    $('#askBasisBtn').setAttribute('aria-expanded', String(open));
+  };
+  $('#askBasisBtn').addEventListener('click', () => setBasisOpen(!dock.classList.contains('basis-open')));
   $('#askBasis').addEventListener('click', (e) => {
     const b = e.target.closest('[data-basis]');
-    if (b) { setAskBasis(b.dataset.basis); if (!isAsking()) newThreadIfEmpty(); }
+    if (b) { setAskBasis(b.dataset.basis); setBasisOpen(false); if (!isAsking()) newThreadIfEmpty(); }
   });
   syncBasisUI();
   initMic();
