@@ -60,10 +60,14 @@ export function syncBasisUI() {
     x.classList.toggle('on', x.dataset.basis === b);
     x.setAttribute('aria-checked', String(x.dataset.basis === b));
   });
+  // 页首副题只写依据的名字（篇数在正文首段里已有，窄屏写全会被截成「…」）
   const note = $('#askBasisNote');
-  if (note && lib) {
-    note.textContent = b === 'daan' ? `依大安法师 ${lib.chapterCount + lib.qaCount} 篇讲记与问答作答`
-      : b === 'wc' ? '依印光法师文钞作答' : '依大安法师讲记与印光法师文钞作答';
+  if (note) note.textContent = b === 'daan' ? '依大安法师文库' : b === 'wc' ? '依印光法师文钞' : '依文库与文钞';
+  // 手机上依据收成一个小钮：钮上写短名，读屏写全名
+  const sel = $('#askBasisBtn');
+  if (sel) {
+    $('#askBasisShort').textContent = b === 'daan' ? '大安' : b === 'wc' ? '文钞' : '都看';
+    sel.setAttribute('aria-label', `选择依据：${BASES[b]}`);
   }
 }
 

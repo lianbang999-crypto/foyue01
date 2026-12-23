@@ -172,7 +172,7 @@ body {
 .fy-meta .fy-lunar { color: var(--ink-cap); font-size: 0.84rem; }
 .fy-feast { flex: none; align-self: flex-start; color: var(--c-zhusha, #C1340F); font-size: 0.82rem; display: inline-flex; align-items: center; gap: 5px; }
 .fy-feast::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.fy-feast.is-zhai { color: var(--c-shilv, #266852); }
+.fy-feast.is-zhai { color: var(--link, #266852); }   /* 深色时随 --link 变浅石绿，不再深绿压深底 */
 .today-line .fy-q {
   margin: 12px 0 6px; font-size: 1.06rem; line-height: 1.75; letter-spacing: 0.04em; cursor: pointer;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
@@ -183,8 +183,8 @@ body {
 .fy-act { flex: 1 1 auto; display: flex; align-items: center; gap: 0; margin-left: -8px; }
 .fy-act .fy-share { margin-left: auto; }
 .fy-nav {
-  width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent;
-  color: var(--ink-cap); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent;
+  color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
 }
 .fy-nav svg { width: 18px; height: 18px; }
 .fy-nav:disabled { opacity: 0.3; cursor: default; }
@@ -192,7 +192,7 @@ body {
 .fy-fav.on { color: var(--accent); }
 .fy-fav.on svg { fill: currentColor; }
 .fy-share {
-  margin-left: 4px; min-height: 34px; padding: 2px 4px 2px 8px; border: 0; background: transparent;
+  margin-left: 4px; min-height: 44px; padding: 2px 4px 2px 8px; border: 0; background: transparent;
   font-family: inherit; font-size: 0.88rem; color: var(--link); cursor: pointer; white-space: nowrap;
 }
 .today-line blockquote { font-size: 1.08rem; line-height: 1.8; margin: 8px 0 4px; letter-spacing: 0.04em; }
@@ -571,3 +571,95 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   .rr-fs .btn-chip.on { background: var(--btn); color: var(--on-btn); border-color: var(--btn); }
   .rr-next { margin-top: 22px; text-align: center; }
 }
+
+/* ================= 2026-12-23 改善（长辈好按、好看、不挤） ================= */
+
+/* 今日法语日期块：深色模式也用朱砂深底，「星期三」小字才看得清（印就是印，不随深浅变） */
+.fy-date { background: #C1340F; }
+.fy-nav svg { width: 20px; height: 20px; }
+.fy-act { margin-left: -10px; }
+
+/* 阅读页顶栏四钮：图示下加字，整钮 48 高，手指好按 */
+.reader-tools { gap: 4px; }
+.reader-tools button {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-width: 48px; min-height: 48px; padding: 4px 6px; border-radius: 10px; font-size: 0.76rem; line-height: 1.1;
+}
+.reader-tools button svg { width: 20px; height: 20px; }
+.reader-tools .rt-aa { font-size: 1.02rem; line-height: 20px; height: 20px; }
+.reader-tools .rt-l { letter-spacing: 0.06em; white-space: nowrap; }
+.reader-bar { min-height: 60px; gap: 6px; }
+.reader-bar .back-btn { min-height: 48px; }
+@media (max-width: 380px) {
+  .reader-tools { gap: 2px; }
+  .reader-tools button { min-width: 44px; padding: 4px 3px; }
+  .reader-pos { font-size: 0.72rem; }
+}
+
+/* 首页三格：窄屏或「特大」字时改两格一排，第三格通栏横放，字不再被折断 */
+@media (max-width: 430px) {
+  html[data-fz="xl"] .tiles { grid-template-columns: 1fr 1fr; }
+  html[data-fz="xl"] .tile:last-child { grid-column: 1 / -1; flex-direction: row; align-items: center; min-height: 0; gap: 12px; }
+  html[data-fz="xl"] .tile:last-child .tile-ic { margin-bottom: 0; }
+}
+@media (max-width: 359px) {
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .tile:last-child { grid-column: 1 / -1; flex-direction: row; align-items: center; min-height: 0; gap: 12px; }
+  .tile:last-child .tile-ic { margin-bottom: 0; }
+}
+
+/* 莲宝：手机上依据收成输入框左边一个小钮，点开才露出三选一；说明只占一行 */
+.ask-bsel { display: none; }
+@media (max-width: 599px) {
+  .ask-basis { display: none; }
+  .ask-dock.basis-open .ask-basis { display: flex; flex-wrap: nowrap; }
+  .ask-basis button { min-height: 44px; padding: 4px 8px; }
+  .ask-composer { padding-left: 5px; align-items: center; }
+  .ask-bsel {
+    display: inline-flex; align-items: center; flex: none; min-height: 44px; padding: 0 10px; border-radius: 22px;
+    border: 1px solid var(--line); background: var(--card-solid); color: var(--link);
+    font-family: inherit; font-size: 0.9rem; white-space: nowrap; cursor: pointer;
+  }
+  .ask-dock.basis-open .ask-bsel { border-color: var(--link); }
+  .ask-note { margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* 听经页「直播中」条：手机上讲题与讲次各占一行，不截成「专题…」 */
+@media (max-width: 599px) {
+  .live-strip { align-items: center; }
+  .ls-info { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .ls-info strong, .ls-info em { white-space: normal; overflow: visible; }
+  .ls-info em { font-size: 0.88rem; color: var(--ink-2); }
+  .ls-go { padding: 8px 12px; }
+}
+
+/* 电脑首页直播卡：左边放拱窗小插图（马车，只作插画），讲题放大分行，不再大半空白 */
+@media (min-width: 1024px) {
+  #view-home .home-live { flex-wrap: nowrap; gap: 22px; align-items: center; }
+  body[data-skin="jsl"] #view-home .home-live::before {
+    content: ''; flex: none; width: 92px; height: 108px;
+    background: url("/img/jsl/arch-cart.webp") center / contain no-repeat;
+  }
+  #view-home .home-live .hl-series { flex-basis: 100%; font-size: 1.32rem; white-space: normal; }
+  #view-home .home-live .hl-ep { flex-basis: 100%; font-size: 1rem; white-space: normal; }
+  #view-home .home-live .hl-when { margin-top: 4px; }
+}
+
+/* 我的：还没有任何记录时的引导卡 */
+.wode-start {
+  display: flex; align-items: center; gap: 12px; margin: 4px 0 14px; padding: 16px 18px;
+  border-radius: var(--r-card); background: var(--card-solid); border: 1px solid var(--line);
+  text-decoration: none; color: var(--ink);
+}
+.wode-start .ws-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.wode-start strong { font-size: 1.12rem; font-weight: 600; letter-spacing: 0.06em; }
+.wode-start em { font-style: normal; color: var(--ink-cap); font-size: 0.88rem; }
+.wode-start .ws-go {
+  flex: none; min-height: 44px; display: inline-flex; align-items: center; padding: 0 18px; border-radius: 22px;
+  background: var(--btn); color: var(--on-btn); font-size: 0.96rem; letter-spacing: 0.06em;
+}
+
+/* 其余偏小的按钮一并放到 44 高：念佛页「功课」「切换功课」「设置每日定课」、节目单链接、依据三选一 */
+#btnHub, #btnPractice, #btnGoal { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.more-link { min-height: 44px; display: flex; align-items: center; justify-content: center; }
+.ask-basis button { min-height: 44px; }

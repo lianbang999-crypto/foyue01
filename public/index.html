@@ -313,14 +313,17 @@
       <div class="reader-tools">
         <button id="btnBookmark" aria-label="收藏本篇">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M7 4h10v16l-5-3.4L7 20z"/></svg>
+          <span class="rt-l">收藏</span>
         </button>
         <button id="btnReaderShare" aria-label="分享本篇">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="17.6" cy="5.4" r="2.5"/><circle cx="6.4" cy="12" r="2.5"/><circle cx="17.6" cy="18.6" r="2.5"/><path d="M8.6 10.7l6.8-4M8.6 13.3l6.8 4"/></svg>
+          <span class="rt-l">分享</span>
         </button>
         <button id="btnTtsToggle" aria-label="朗读本篇">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 9.6v4.8h3l4.3 3.8V5.8L7.5 9.6z"/><path d="M15.2 9.2c1.6 1.6 1.6 4 0 5.6"/><path d="M17.8 6.8c2.9 2.9 2.9 7.5 0 10.4"/></svg>
+          <span class="rt-l">朗读</span>
         </button>
-        <button id="btnRdSet" aria-label="阅读设置">Aa</button>
+        <button id="btnRdSet" aria-label="阅读设置"><span class="rt-aa" aria-hidden="true">Aa</span><span class="rt-l">字号</span></button>
       </div>
       <div class="read-line" aria-hidden="true"><i id="readLine"></i></div>
     </div>
@@ -355,6 +358,11 @@
       <span><strong id="whTotal">0</strong><small>累计声数</small></span>
       <span><strong id="whListen">0</strong><small>本月听经</small></span>
     </div>
+    <!-- 还没有任何记录时：一张引导卡代替满屏的 0 -->
+    <a class="wode-start" id="wodeStart" href="#count" hidden>
+      <span class="ws-t"><strong>今天念第一声</strong><em>念佛、听经、阅读，都会记在这里</em></span>
+      <span class="ws-go">去念佛 <span aria-hidden="true">›</span></span>
+    </a>
     <!-- 旧版定课环保留节点（脚本仍写入），新版不显示 -->
     <div hidden aria-hidden="true"><svg><circle id="whRing"/></svg><b id="wcName"></b><b id="wcProgress"></b><b id="whStats"></b></div>
 
@@ -495,7 +503,7 @@
       <div class="ask-ttl">
         <span class="seal seal-lb" aria-hidden="true"><i>莲</i><i>宝</i></span>
         <span class="ask-ttl-t"><strong>莲宝</strong>
-        <small id="askBasisNote">依大安法师 <span id="wdCorpus"></span> 篇讲记与问答作答</small></span>
+        <small id="askBasisNote">依大安法师文库<span id="wdCorpus" hidden></span></small></span>
       </div>
       <div class="ask-tr">
         <button class="ask-ic ask-ic-t" id="askHist" aria-label="往问记录">
@@ -519,6 +527,8 @@
             <button data-basis="both" role="radio">两者都看</button>
           </div>
           <div class="ask-composer">
+            <!-- 手机：依据收成一个小钮，点开才露出三选一 -->
+            <button class="ask-bsel" id="askBasisBtn" aria-expanded="false" aria-controls="askBasis" aria-label="选择依据：大安法师文库"><span id="askBasisShort">大安</span><span aria-hidden="true"> ▾</span></button>
             <button class="ask-mic" id="askMic" aria-label="按住说话提问" hidden>
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg>
             </button>
@@ -528,7 +538,7 @@
               <svg aria-hidden="true" class="ic-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg>
             </button>
           </div>
-          <p class="ask-note">AI 依原文作答，仅供参考；修学请以原文与善知识为准</p>
+          <p class="ask-note">AI 作答仅供参考，请以原文与善知识为准</p>
         </div>
       </div>
       <!-- 桌面右栏（≥1120px）：本答出处 + 往问，内容由 ask.js 渲染 -->
