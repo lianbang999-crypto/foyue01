@@ -2,7 +2,7 @@
 // 音频（/audio/*，Range 分段）与问道接口（/api/*）不经缓存，永远直连网络。
 // 改动壳资源清单或需要强制刷新客户端缓存时，把 VER 加一。
 
-const VER = 'fy-v59';   // 2026-12 换标一笔莲苞、今日法语
+const VER = 'fy-v60';   // 2026-12 今日法语 365 句、节日与斋日
 const SHELL = [
   '/js/analytics.js?v=20261009-stats1',
   '/',
@@ -24,6 +24,7 @@ const SHELL = [
   '/js/pairs.js',
   '/js/wenchao.js',
   '/js/fayu.js',
+  '/js/fayu-data.js',
   '/favicon.png?v=lb1',
   '/icon-192.png?v=lb1',
   '/icon-512.png?v=lb1',
