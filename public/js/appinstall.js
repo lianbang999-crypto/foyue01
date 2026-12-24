@@ -28,7 +28,7 @@
   // __fyNative 由原生在载入页面前注入，此处必定已可见
   var inApp = typeof window.__fyNative === 'object' && window.__fyNative !== null;
 
-  var LOTUS = 'https://lotus.foyue.org';
+  var LOTUS = 'https://lotus.foyue.org/hans/';   // 本站是简体，荐简体页
   var HIDE_KEY = 'fy.lotus.hide';   // 换了荐的应用，旧的「关掉」不再算数
   var HIDE_DAYS = 14;
   var rel = null;          // { version, url, size } —— 线上最新版
@@ -111,6 +111,9 @@
     box.innerHTML = html;
     box.hidden = !html;
     sub.hidden = !html;
+    // 「安装」里已有「下载莲宝」时，「别院」里那条莲宝 App 就重复了，收起
+    var ext = document.getElementById('wodeLotusExt');
+    if (ext) ext.hidden = html.indexOf(LOTUS) >= 0;
 
     var btn = document.getElementById('appUpdate');
     if (btn) btn.addEventListener('click', startUpdate);

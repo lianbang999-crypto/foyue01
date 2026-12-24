@@ -204,10 +204,20 @@ function nearBottom() {
   return el.scrollHeight - el.clientHeight - el.scrollTop < STICK_SLACK;
 }
 let stickRaf = 0;
+let stickCap = null;   // 本轮问答的那一则：跟随只跟到它的问题顶到上沿为止
 function stickToBottom() {
-  // 逐字追加会密集触发，合并到下一帧滚一次；用瞬时而非平滑 —— 连续发起平滑滚动会彼此打架，反而抖
+  // 逐字追加会密集触发，合并到下一帧滚一次；用瞬时而非平滑 —— 连续发起平滑滚动会彼此打架，反而抖。
+  // 回答长过一屏时不再一路追到底：问题停在上沿，从回答开头读起（长辈不必再往回翻）
   cancelAnimationFrame(stickRaf);
-  stickRaf = requestAnimationFrame(() => { const el = logEl(); el.scrollTop = el.scrollHeight; });
+  stickRaf = requestAnimationFrame(() => {
+    const el = logEl();
+    let to = el.scrollHeight;
+    if (stickCap && stickCap.isConnected) {
+      const top = stickCap.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 8;
+      to = Math.min(to, Math.max(0, top));
+    }
+    el.scrollTop = to;
+  });
 }
 
 /* —— 软键盘 ——
@@ -323,8 +333,19 @@ function renderText(text, sources, streaming) {
 function srcCard(s) {
   return `<button class="src" ${citeData(s)}>
     <span class="src-n">${s.n}</span>
-    <span class="src-t"><i>《${esc(s.series)}》</i>${esc(s.title)}</span>
+    <span class="src-t"><i>《${esc(s.series)}》</i>${esc(srcTitle(s))}</span>
     ${s.x ? `<span class="src-x">${esc(s.x)}</span>` : ''}</button>`;
+}
+
+/** 篇名常以书名起头（「复永嘉某居士昆季书 第3讲」），书名号里已写了一遍，这里去掉重复的那截 */
+function srcTitle(s) {
+  const t = String(s.title || '');
+  const ser = String(s.series || '');
+  if (ser && t.startsWith(ser)) {
+    const rest = t.slice(ser.length).replace(/^[\s·・:：、,，-]+/, '');
+    if (rest) return rest;
+  }
+  return t;
 }
 
 /** 出处卡：被引用的在前，其余折叠 */
@@ -335,7 +356,7 @@ function renderSources(sources, cited) {
   const main = used.length ? used : sources.slice(0, 3);
   const more = used.length ? rest : sources.slice(3);
   return `<div class="srcs">
-    <p class="srcs-h">出处 <b>${sources.length}</b> 篇 <small>${used.length ? `引用 ${used.length} 篇 · ` : ''}点开可看原文</small></p>
+    <p class="srcs-h">${used.length ? `本答引用 <b>${used.length}</b> 篇` : `相关出处 <b>${sources.length}</b> 篇`} <small>点开可看原文</small></p>
     ${main.map(srcCard).join('')}
     ${more.length ? `<div class="srcs-rest" hidden>${more.map(srcCard).join('')}</div><button class="srcs-more" data-more>其余 ${more.length} 篇 ›</button>` : ''}
   </div>`;
@@ -355,7 +376,8 @@ export function verifyBadge(v) {
     return `<div class="ans-verify warn" title="回答里的方括号编号有越界，或直引原文未能与所标出处逐字对上，请点开出处核对">${V_WARN}部分引用请核对原文</div>`;
   }
   if (v.quoteChecked > 0) {
-    return `<div class="ans-verify ok" title="回答里 ${v.quoteChecked} 处直引已与所标出处逐字比对一致">${V_OK}引文已核验 · 与出处逐字一致</div>`;
+    // 服务端只比对 40 字以内的直引；长引文没核过，就不能笼统说「引文已核验」
+    return `<div class="ans-verify ok" title="回答里 ${v.quoteChecked} 处较短的直引（40 字以内）已与所标出处逐字比对一致；更长的引文请点开出处核对">${V_OK}${v.quoteChecked} 处直引已与出处逐字对上</div>`;
   }
   return `<div class="ans-verify ok" title="回答已标注 ${v.cited} 处出处编号，均在检索资料范围内，可点开逐条核对">${V_OK}已附 ${v.cited} 处出处 · 可点开核对</div>`;
 }
@@ -470,6 +492,7 @@ export async function sendQuestion(q) {
   log.insertAdjacentHTML('beforeend', exchangeHtml(q, '<p class="thinking">检索文库中 …</p>', -1, true));
   const art = log.lastElementChild;
   const body = art.querySelector('.ex-body');
+  stickCap = art;
   stickToBottom();
 
   let sources = [];

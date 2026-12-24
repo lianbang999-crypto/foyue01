@@ -43,7 +43,7 @@ const LINE_HEIGHTS = [1.75, 2.05, 2.4];   // 阅读行距：紧凑 / 适中 / �
 const READER_SANS = '-apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif';
 const TING_CATS = ['讲经', '讲座', '问答', '诗偈'];
 const SHU_CATS = ['有声书', '传记', '故事'];
-const RING_LEN = 2 * Math.PI * 54; // 数珠进度环周长
+const BEADS = 27;                  // 一串 27 颗念珠，四串满 108
 
 let catalog = null, library = null, qaData = null;
 let station = null;
@@ -741,7 +741,7 @@ function buildHome() {
   const today = loadNjSafe();
   const rp = R ? readProg(R.path) : null;
   const tiles = [
-    { href: '#ting', cls: 't-green', ic: 'listen', name: '听经', sub: L ? `听到${L.ep.title.replace(/^第0*/, '第')}` : '讲经 · 有声书' },
+    { href: '#ting', cls: 't-green', ic: 'listen', name: '听经', sub: L ? (/^第\d/.test(L.ep.title) ? `听到${L.ep.title.replace(/^第0*/, '第')}` : `在听「${L.ep.title}」`) : '讲经 · 有声书' },
     { href: '#count', cls: 't-red', ic: 'beads', name: '念佛', sub: `今日 ${today} 声` },
     { href: '#wenku', cls: 't-blue', ic: 'scroll', name: '阅读', sub: rp?.pct ? `读到 ${Math.round(rp.pct * 100)}%` : '文钞 · 讲记' },
   ];
@@ -1347,7 +1347,7 @@ function seriesGroupsHtml(cats) {
       const frac = allDone ? 1 : r ? Math.max(nDone, r.idx) / s.count : nDone / s.count;
       html += `<li><a class="series-card" href="/series/${encodeURIComponent(s.id)}" data-series="${s.id}">
         <span class="arch arch-${ARCH[archN++ % ARCH.length]}" aria-hidden="true"></span>
-        <span class="t"><strong>${esc(s.title)}</strong><small>${s.count} ${s.cat === '讲经' ? '讲' : '集'} · ${fmtDur(s.totalDur)}</small>
+        <span class="t"><strong>${esc(s.title)}</strong><small>${s.count} ${s.cat === '讲经' || s.cat === '讲座' ? '讲' : '集'} · ${fmtDur(s.totalDur)}</small>
         ${frac > 0 ? `<span class="sc-bar" aria-hidden="true"><i style="width:${Math.round(frac * 100)}%"></i></span>` : ''}</span>
         ${tag}<span class="go" aria-hidden="true">›</span></a></li>`;
     }
@@ -1376,7 +1376,7 @@ function runSearch(qRaw) {
     if (s.title.toLowerCase().includes(q)) {
       cards.push(`<a class="series-card" href="/series/${encodeURIComponent(s.id)}" data-series="${s.id}">
         <strong>${esc(s.title)}</strong>
-        <span>${esc(s.cat)} · ${s.count} 集 · ${fmtDur(s.totalDur)}</span></a>`);
+        <span>${esc(s.cat)} · ${s.count} ${s.cat === '讲经' || s.cat === '讲座' ? '讲' : '集'} · ${fmtDur(s.totalDur)}</span></a>`);
     }
     for (let i = 0; i < s.episodes.length && eps.length < 60; i++) {
       const ep = s.episodes[i];
@@ -1401,7 +1401,7 @@ function openSeries(id, epn = null) {
   setSeg(seg);   // 记住来源子栏，返回键回对应栏目
   $('#btnSeriesBack').dataset.back = '#' + seg;
   $('#seriesName').textContent = s.title;
-  $('#seriesMeta').textContent = `${s.count} 集 · 共 ${fmtDur(s.totalDur)}`;
+  $('#seriesMeta').textContent = `${s.count} ${s.cat === '讲经' || s.cat === '讲座' ? '讲' : '集'} · 共 ${fmtDur(s.totalDur)}`;
   const intro = s.intro || SERIES_INTROS[s.id] || '';
   $('#seriesIntro').textContent = intro;
   $('#seriesIntro').hidden = !intro;
@@ -1412,7 +1412,7 @@ function openSeries(id, epn = null) {
     const done = isDone(ep) && !saved;
     const st = done ? 'done' : saved ? 'part' : 'todo';
     const hasText = textOf(s.id, i);
-    return `<li data-idx="${i}" data-st="${st}">
+    return `<li data-idx="${i}" data-st="${st}" role="button" tabindex="0">
       <span class="ep-mark" aria-hidden="true"></span>
       <span class="t">${esc(ep.title)}${hasText ? '<small class="has-text">有文稿</small>' : ''}${ep.desc ? `<small class="ep-desc">${esc(ep.desc)}</small>` : ''}</span>
       ${saved ? `<span class="resume">听到 ${fmtMMSS(saved)}</span><span class="ep-bar" aria-hidden="true"><i style="width:${Math.min(100, saved / ep.dur * 100)}%"></i></span>` : done ? '<span class="d">已听完</span>' : `<span class="d">${fmtDur(ep.dur)}</span>`}</li>`;
@@ -2162,7 +2162,7 @@ function buildFohao() {
   $('#fohaoGroups').innerHTML = series.map((s) =>
     `<div class="lib-cat"><h3>${esc(s.title)}</h3><ol class="ep-list" data-fohao="${s.id}">` +
     s.episodes.map((ep, i) =>
-      `<li data-idx="${i}"><span class="n">${i + 1}</span><span class="t">${esc(ep.title)}</span><span class="d">${fmtDur(ep.dur)}</span></li>`).join('') +
+      `<li data-idx="${i}" role="button" tabindex="0"><span class="n">${i + 1}</span><span class="t">${esc(ep.title)}</span><span class="d">${fmtDur(ep.dur)}</span></li>`).join('') +
     '</ol></div>').join('');
 }
 
@@ -2311,8 +2311,10 @@ function addNj(delta, opts = {}) {
     if (!opts.silent) enterNianfo();   // 念起来了：杂物渐隐（见 enterNianfo）
     const tenth = Math.floor((t + d) / 10) > Math.floor(t / 10);
     const full = Math.floor((t + d) / 108) > Math.floor(t / 108);
+    const round = Math.floor((t + d) / BEADS) > Math.floor(t / BEADS);   // 满一串 27 颗
     if (!opts.silent) playMuyu();
-    if (!full) vibrate(tenth ? 22 : 12);   // 满串的震动归 beadFull，不在这里抢
+    if (!full) vibrate(round ? 30 : tenth ? 22 : 12);   // 满四串的震动归 beadFull，不在这里抢
+    if (round && !full && !opts.silent && document.body.dataset.view === 'count') announce(`满一串，${t + d} 声`);
     // 十念记数的支点：印光大师十念记数法从一至十循环摄心，
     // 闭目行走时不看屏也得知道念到第几位 —— 每满十声补一记轻响，就是那个支点。
     // 满串时不补，免得与满串的双响挤成一团。
@@ -2381,7 +2383,7 @@ function beadFull() {
   vibrate([24, 60, 36]);
   setTimeout(playMuyu, 150);   // 正声已由 addNj 发出，这里补第二响，合成「哒—哒」
   // 满串靠震动与木鱼提示，读屏用户两者都收不到，补一句播报
-  announce(`满一串，一百零八声。今日共 ${njDayTotal(bjDateKey())} 声`);
+  announce(`满四串，一百零八声。今日共 ${njDayTotal(bjDateKey())} 声`);
   lianTip();   // 攒到分量了才劝开莲号，每满一串顺路看一眼
   for (const el of [$('#btnBead')]) {
     el.classList.remove('full');
@@ -2478,18 +2480,30 @@ function njStreak() {
 
 let njLastDay = null;
 
-/* 满一串之后把环无声归零 —— 归零本身不能走过渡。
-   原先 frac 在第 108 声直接回 0，而环上挂着 0.35s 过渡，
-   于是整圈朱砂逆时针退回起点（实测 350ms 内 99.1% → 0%）：
-   声音与震动在报「圆满」，画面却在演「退回」，恰是最该讲究的一刻。 */
+/* 念珠圈：27 颗，念一声亮一颗，满一串（27 声）整圈亮一拍再化开，四串满 108。
+   满串之后不能「倒着熄」—— 声音在报满串，画面却在演退回，恰是最该讲究的一刻；
+   故先整圈亮着停一拍，再一起淡去，淡完才无声归零（与原先进度环同一个讲究）。 */
 let ringDoneT = 0;
 const noMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+function buildBeads() {
+  const g = $('#njBeads');
+  if (!g || g.childElementCount) return g;
+  let h = '';
+  for (let i = 0; i < BEADS; i++) {
+    const a = (-90 + i * 360 / BEADS) * Math.PI / 180;   // 从正上方起，顺时针
+    h += `<circle class="bd c${i % 4}" cx="${(60 + 50 * Math.cos(a)).toFixed(2)}" cy="${(60 + 50 * Math.sin(a)).toFixed(2)}" r="4.6"/>`;
+  }
+  g.innerHTML = h;
+  return g;
+}
+function lightBeads(n) {
+  const g = buildBeads();
+  if (!g) return;
+  [...g.children].forEach((c, i) => c.classList.toggle('on', i < n));
+}
 function ringZero() {
-  const ring = $('#njRing');
-  ring.style.transition = 'none';
-  ring.style.strokeDashoffset = String(RING_LEN);
-  void ring.getBoundingClientRect();   // 强制重排，免得归零也被过渡吃掉
-  ring.style.transition = '';
+  $('#njBeads')?.classList.remove('round-done');
+  lightBeads(0);
 }
 
 function renderCount() {
@@ -2508,26 +2522,29 @@ function renderCount() {
   $('#countName').textContent = it.name;
   $('#njToday').textContent = mine;
 
-  const beads = mine % 108;
-  const ring = $('#njRing');
-  ring.style.strokeDasharray = String(RING_LEN);
+  const beads = mine % BEADS;
+  const g = buildBeads();
+  // 第几串 · 本串几颗（满串那一声记作本串 27 / 27）
+  const roundEl = $('#njRound');
+  if (roundEl) {
+    roundEl.hidden = mine === 0;
+    roundEl.textContent = mine ? `第 ${Math.ceil(mine / BEADS)} 串 · ${beads || BEADS} / ${BEADS}` : '';
+  }
   if (mine > 0 && beads === 0) {
-    // 满串：先走满一整圈，停一拍，再整圈化开（CSS 的 ring-done），
-    // 化开之后才在看不见的时候归零 —— 全程没有一帧是倒着走的
+    // 满一串：整圈亮着停一拍，再整圈化开（CSS 的 round-done），化开之后才无声归零
     clearTimeout(ringDoneT);
-    ring.style.strokeDashoffset = '0';
+    lightBeads(BEADS);
     if (noMotion()) {
-      // 减弱动效下全局把 animation-duration 压到了 0.001ms，化开会瞬间完成，
-      // 那道环就要空白地晾满这 0.9 秒。此时不演这一出，走满即归零。
+      // 减弱动效下动画被压到几乎为零，那就不演这一出，亮满即归零
       ringZero();
     } else {
-      ring.classList.add('ring-done');
-      ringDoneT = setTimeout(() => { ringZero(); ring.classList.remove('ring-done'); ringDoneT = 0; }, 900);
+      g?.classList.add('round-done');
+      ringDoneT = setTimeout(() => { ringZero(); ringDoneT = 0; }, 900);
     }
   } else {
     // 化开还没走完就又念了一声（或撤销了）：立刻收尾，别让新的一声从整圈往回退
-    if (ringDoneT) { clearTimeout(ringDoneT); ringDoneT = 0; ring.classList.remove('ring-done'); ringZero(); }
-    ring.style.strokeDashoffset = String(RING_LEN * (1 - beads / 108));
+    if (ringDoneT) { clearTimeout(ringDoneT); ringDoneT = 0; g?.classList.remove('round-done'); }
+    lightBeads(beads);
   }
 
   // 本串进度原也写作「本串 6 / 108」，与念珠环是同一份数据，删去；
@@ -3960,6 +3977,14 @@ function bindEvents() {
     }
     return null;
   };
+  // 集数清单每行是 role=button 的 li：回车、空格同点一下（读屏与键盘用户才点得开）
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const li = e.target.closest?.('.ep-list li[role="button"]');
+    if (!li || e.target !== li) return;
+    e.preventDefault();
+    li.click();
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Tab') { trapTab(e, topOverlay()?.el); return; }
     if (e.key !== 'Escape') return;
@@ -4397,6 +4422,7 @@ function bindEvents() {
   // 主题：行式条目 → 弹层选择，与语言同一套路。
   const openTheme = () => {
     $('#themeOverlay').querySelector('.sheet-title').textContent = '主题';
+    $('#themeOverlay').setAttribute('aria-label', '主题');
     const cur = themePref();
     $('#themeList').innerHTML = THEMES.map((x) => `<button class="sheet-row${x.id === cur ? ' on' : ''}" data-theme="${x.id}"><span class="pr-main"><span>${x.name}</span><small class="pr-stat">${x.desc}</small></span>${
       x.id === cur ? '<span class="sheet-tick">✓</span>' : ''}</button>`).join('');
@@ -4407,6 +4433,7 @@ function bindEvents() {
   // 字号与时间显示：也用主题弹层（同一个壳，换标题与选项）
   const openPick = (title, list, cur, attr) => {
     $('#themeOverlay').querySelector('.sheet-title').textContent = title;
+    $('#themeOverlay').setAttribute('aria-label', title);   // 同一个壳换了标题，读屏名称也要跟着换
     $('#themeList').innerHTML = list.map((x) => `<button class="sheet-row${x.id === cur ? ' on' : ''}" data-${attr}="${x.id}"><span class="pr-main"><span>${x.name}</span>${x.desc ? `<small class="pr-stat">${x.desc}</small>` : ''}</span>${
       x.id === cur ? '<span class="sheet-tick">✓</span>' : ''}</button>`).join('');
     $('#themeOverlay').hidden = false;
