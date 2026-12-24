@@ -340,10 +340,14 @@ function srcCard(s) {
 /** 篇名常以书名起头（「复永嘉某居士昆季书 第3讲」），书名号里已写了一遍，这里去掉重复的那截 */
 function srcTitle(s) {
   const t = String(s.title || '');
-  const ser = String(s.series || '');
-  if (ser && t.startsWith(ser)) {
-    const rest = t.slice(ser.length).replace(/^[\s·・:：、,，-]+/, '');
-    if (rest) return rest;
+  const ser = String(s.series || '').trim();
+  // 书名常带讲经地点的括注（「佛说阿弥陀经（新加坡）」），篇名里却不带，故两种都比一比
+  const bare = ser.replace(/\s*[（(][^（）()]*[）)]\s*$/, '');
+  for (const head of [ser, bare]) {
+    if (head && t.startsWith(head)) {
+      const rest = t.slice(head.length).replace(/^[\s·・:：、,，-]+/, '');
+      if (rest && !/^[（(]/.test(rest)) return rest;   // 剩下只是括注的，不算去重
+    }
   }
   return t;
 }
