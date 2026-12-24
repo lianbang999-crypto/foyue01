@@ -379,7 +379,7 @@
     <h3 class="wode-sub">别院</h3>
     <div class="wode-group">
       <!-- 莲宝 App（安卓 App 与网页版，官网 lotus.foyue.org 简体页）。与本站底栏的「莲宝」问答不是一回事 -->
-      <a class="wode-row wode-ext" href="https://lotus.foyue.org/hans/" target="_blank" rel="noopener">
+      <a class="wode-row wode-ext" id="wodeLotusExt" href="https://lotus.foyue.org/hans/" target="_blank" rel="noopener">
         <span class="wr-ic wr-lotus" aria-hidden="true"><svg aria-hidden="true" viewBox="250 180 524 660"><path fill="#C1340F" d="M526,200 C687,360 712,560 512,720 C322,570 342,380 526,200 Z"/><path fill="#266852" d="M270,808 C370,766 650,768 754,792 C650,814 390,830 270,808 Z"/></svg></span>
         <span class="wr-t">莲宝 App<small>念佛 · 读经 · 听经 · 手帐，安卓 App 与网页版</small></span>
         <span class="wr-go wr-out" aria-hidden="true">↗</span>
@@ -466,13 +466,13 @@
       </button>
       <button class="nj-bead nj-bead-big" id="btnBead" aria-label="计一声">
         <svg class="nj-svg" viewBox="0 0 120 120" aria-hidden="true">
-          <circle class="nj-ring-bg" cx="60" cy="60" r="54" fill="none" stroke-width="4.5"/>
-          <circle class="nj-ring" id="njRing" cx="60" cy="60" r="54" fill="none" stroke-width="4.5"
-            stroke-linecap="round" transform="rotate(-90 60 60)"/>
+          <!-- 一串 27 颗念珠（四串满 108），念一声亮一颗；四色取自九色鹿身上的斑点。珠子由 app.js 铺 -->
+          <g class="nj-beads" id="njBeads"></g>
         </svg>
         <span class="nj-center">
           <strong id="njToday">0</strong>
           <small>今日 · 声</small>
+          <em class="nj-round" id="njRound" hidden></em>
         </span>
       </button>
       <button class="cnt-goal" id="btnGoal" aria-label="设置每日定课"><span id="countSub"></span></button>

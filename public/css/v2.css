@@ -663,3 +663,47 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
 #btnHub, #btnPractice, #btnGoal { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 .more-link { min-height: 44px; display: flex; align-items: center; justify-content: center; }
 .ask-basis button { min-height: 44px; }
+
+/* ================= 2026-12-24 第二轮改善 ================= */
+
+/* 念佛：27 颗念珠圈（四色取自九色鹿斑点：朱砂、浅石绿、石青、赭黄），没念的是底色小珠 */
+.nj-beads .bd { fill: var(--line); transition: fill 0.15s linear; }
+.nj-beads .bd.on { fill: var(--accent); }
+body[data-skin="jsl"] .nj-beads .bd { fill: var(--track); }
+body[data-skin="jsl"] .nj-beads .bd.on.c0 { fill: var(--c-zhusha, #C1340F); }
+body[data-skin="jsl"] .nj-beads .bd.on.c1 { fill: var(--green-soft, #5EA37A); }
+body[data-skin="jsl"] .nj-beads .bd.on.c2 { fill: var(--tile-3, #3D5768); }
+body[data-skin="jsl"] .nj-beads .bd.on.c3 { fill: var(--ochre, #E18D3F); }
+body[data-skin="jsl"][data-theme="jsl-night"] .nj-beads .bd.on.c2 { fill: #7FA3BD; }   /* 深底上石青太暗，提一点亮 */
+/* 满一串：整圈亮一拍再一起淡去（淡完才归零，见 app.js ringZero） */
+.nj-beads.round-done .bd { animation: bd-done 0.9s var(--e-out) forwards; }
+@keyframes bd-done { 0%, 45% { opacity: 1; } 100% { opacity: 0.15; } }
+.nj-bead.full .nj-beads { filter: drop-shadow(0 0 6px var(--accent-soft)); }
+.nj-round { font-style: normal; margin-top: 6px; color: var(--ink-2); font-size: 0.8rem; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+
+/* 集数清单：键盘聚焦看得见 */
+.ep-list li[role="button"]:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; border-radius: 8px; }
+
+/* 莲宝（手机）：没在播时收起迷你播放条，把地方还给问答；在播时收成一条窄的 */
+@media (max-width: 599px) {
+  body[data-view="wenda"][data-od-playing="false"][data-playing="false"][data-nf-playing="false"] #mini.collapsed { display: none; }
+  body[data-view="wenda"][data-od-playing="false"][data-playing="false"][data-nf-playing="false"] .ask-dock { padding-bottom: 8px; }
+  body[data-view="wenda"] #mini.collapsed .mini-series { display: none; }
+  body[data-view="wenda"] #mini.collapsed .dock { min-height: 0; padding-top: 6px; padding-bottom: 6px; }
+  body[data-view="wenda"] #mini.collapsed .dock-art { width: 36px; height: 36px; }
+  body[data-view="wenda"][data-mode="od"] .ask-dock { padding-bottom: 64px; }
+  /* 轻提示别压在迷你播放条上 */
+  body:not([data-view="wenda"]):has(#mini.collapsed:not([hidden])) #toast { bottom: calc(158px + env(safe-area-inset-bottom)); }
+  /* 莲宝页底下是输入框，提示条改到页顶，免得盖住正在打的字 */
+  body[data-view="wenda"] #toast { bottom: auto; top: calc(84px + env(safe-area-inset-top)); }
+}
+
+/* 莲宝（电脑宽屏）：右栏已列「本答出处」，最新一则下面就不再列一遍 */
+@media (min-width: 1120px) {
+  #askLog > article:last-child .srcs { display: none; }
+}
+
+/* 电脑首页问候：「午安 · 今天是…」两边空格一样宽 */
+@media (min-width: 1024px) {
+  #view-home .g-hi::after { content: '\00a0·\00a0'; }
+}
