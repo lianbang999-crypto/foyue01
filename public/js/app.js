@@ -1627,6 +1627,7 @@ function openWkSeries(sid) {
       <span class="t">${esc(c.title)}${audioOf(`${s.id}/${c.n}`) ? '<small class="has-text">可听</small>' : ''}</span>
       ${chapProgLabel(c)}</li>`
   ).join('');
+  if (s.by) $('#wkSeriesMeta').prepend(`${s.by} · `);   // 成书的几部标明讲述、辑译者
 }
 
 async function openChapter(spec) {
@@ -1640,6 +1641,7 @@ async function openChapter(spec) {
   reader = {
     chapters: s.chapters, idx: s.chapters.indexOf(chap), path: chap.path, backHash: back, sid,
     title: chap.title, series: s.title, shareHash: `#read/${spec}`, bkSpec: spec,   // 篇目快切/分享/书签用
+    heads: chap.heads,   // 成书的几部：小标题所在的段序
     sharePath: `/read/${spec}`,   // 对外分享用真实路径：# 之后的部分搜索引擎看不见，转不成外链
   };
   setLS('fy.lastRead', spec, true);   // 文库"继续阅读"用
@@ -1746,6 +1748,14 @@ function decorateReader(body, subtitle) {
     const bare = t.replace(/[《》（）()－\-—\s]/g, '').replace(/已做$/, '');
     if (/已做$/.test(t) || (series && bare && series.includes(bare)) || /^第[一二三四五六七八九十百零〇\d]+[讲篇章]$/.test(t)) el.classList.add('rd-drop');
     else if (/^\d{4}年.{0,20}(讲于|于|讲)/.test(t) && t.length < 60) el.classList.add('rd-when');
+  }
+  // 成书的几部（s39–s45）小标题多，照原书目录排成标题样；段序不含篇眉与篇名，故加 2
+  for (const i of reader.heads || []) {
+    const el = kids[i + 2];
+    if (!el) continue;
+    el.classList.add('rd-h');
+    el.setAttribute('role', 'heading');
+    el.setAttribute('aria-level', '3');
   }
   for (const el of kids) {
     if (el.tagName !== 'P' || el.children.length) continue;

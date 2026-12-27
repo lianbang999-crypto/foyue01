@@ -119,7 +119,7 @@ async function pageWkSeries(env, origin, sid) {
     hash: `#wkseries/${sid}`,
     // 目录页正文即篇目清单，每篇一条真实链接供爬虫深入
     body: `<p class="reader-sub">净土讲记</p><h2>${esc(s.title)}</h2>`
-      + `<p>全 ${s.count} 篇。</p><ol>`
+      + `<p>${s.by ? `${esc(s.by)}。` : ''}全 ${s.count} 篇。</p><ol>`
       + s.chapters.map((c) =>
         `<li><a href="/read/${esc(sid)}/${c.n}">${esc(c.title)}</a></li>`).join('')
       + '</ol>',
@@ -130,6 +130,7 @@ async function pageWkSeries(env, origin, sid) {
       url: `${SITE}/wkseries/${sid}`,
       inLanguage: 'zh-Hans',
       numberOfPages: s.count,
+      author: s.by ? { '@type': 'Person', name: '大安法师' } : undefined,
       publisher: { '@id': `${SITE}/#organization` },
       hasPart: s.chapters.map((c) => ({
         '@type': 'Chapter', name: c.title, position: c.n, url: `${SITE}/read/${sid}/${c.n}`,

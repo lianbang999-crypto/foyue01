@@ -13,6 +13,7 @@ import json, os, re, subprocess, sys, unicodedata
 from pathlib import Path
 
 import build_sutra   # 同目录模块：经典原文（净土五经）
+import build_daan_books   # 同目录模块：大安法师著述七种（校对定版，s39–s45）
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / '大安法师（讲法集）TXT'
@@ -129,6 +130,11 @@ for d in sorted(SRC.iterdir()):
         })
     else:
         warnings.append(f'系列无有效文本: {d.name}')
+
+# ---- 大安法师著述七种（校对定版 txt，逐字保真，见 build_daan_books.py）----
+books = build_daan_books.build(OUT_TEXT)
+series_index.extend(books)
+written += sum(b['count'] for b in books)
 
 # ---- 单篇开示（散落根目录的 txt）----
 loose = []

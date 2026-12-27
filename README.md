@@ -26,7 +26,7 @@
 | **听经台**（首页） | 讲经/讲座/问答/诗偈点播 + 「直播中」栏目条 → 二十四小时播经台（确定性排播，天下同闻，含节目单） |
 | **有声书** | 安士全书三部 + 印光大师故事 + 东林圣贤往生 + 大安法师讲故事，进度自动记忆 |
 | **念佛** | 数珠计数（108声/串，今日+累计，十念/撤销，无排行无打卡惩罚）+ 东林佛号 7 版与念诵循环、定课计时 |
-| **文库** | 38 部讲记 241 篇文字实录，宣纸阅读器，字号可调，阅读位置记忆 |
+| **文库** | 38 部讲记 241 篇文字实录，另有大安法师著述 7 种 140 章（s39–s45，校对定版），宣纸阅读器，字号可调，阅读位置记忆 |
 | **问法** | 独占整屏的请益堂：RAG 检索 8999 块原文 → 流式作答带出处编号，点编号跳读原文；语录体例「问／答」、出处卡、往问（本机近 30 段）、今日一问；另有 969 条问答直接检索 |
 
 ## 问法（问道）RAG 架构
@@ -106,13 +106,15 @@ public/
   sw.js               Service Worker：壳资源缓存提速与离线兜底（/audio、/api、/app 直连；改壳清单时 VER 加一）
   app/                安卓安装包与 release.json（发布信息，由打包脚本按 build.gradle 生成）
   catalog.json        音频目录（6 桶 / 24 系列 / 912 集 / 401 小时）
-  library.json        文库目录（39 系列 / 255 篇）
+  library.json        文库目录（46 系列 / 395 篇）
   qa.json             问道索引（969 问，其中 820 条有文字稿）
   text/               文库正文（UTF-8 纯文本，构建产物）
 scripts/
   r2-manifest*.json   R2 全量清单 + MP3 时长（Range 读文件头解析）
   build-catalog.mjs   清单 → catalog.json + qa.json
   build-library.py    大安法师（讲法集）TXT/（docx/doc/GBK-txt）→ public/text/ + library.json
+  build_daan_books.py 大安法师著述（校对定版）/ 七种 txt → public/text/s39–s45 + library.json，逐字校验；
+                      由 build-library.py 调用，也可在任何系统上单独运行
   build-index.py      public/text/ → 切块 → bge-m3 向量化 → vectors.ndjson（灌入 Vectorize）
   build-app-assets.py public/ → 安卓 APP 的 assets（并按 worker/css.js 的 ORDER 预拼 all.css）
 app-android/          安卓离线应用（自建 WebView，详见 app-android/README.md）
@@ -182,6 +184,8 @@ python3 scripts/build-app-assets.py  # 打安卓包前必跑：同步内容进 A
 - 旧站（Cloudflare Pages 的 foyue.org）整体归档不迁移；域名切换到本 Worker 需用户确认后操作
 - 域名切到本站后，首次访问会自动把旧站念佛计数（localStorage `foyue_store.counter`）累加并入 `fy.nj`（见 app.js `importOldStore`，凭 `fy.njOldImport` 标记只执行一次）
 - 尚未收入文库：《佛说无量寿经》讲记42讲完整版.docx、淨土宗教程（2018.1.16校）.doc（整本书需按讲拆分，待做）
+- 大安法师著述七种（s39–s45）在 `library.json` 里带 `by`（署名）、`heads`（小标题段序，阅读器据此排版）与 `noAsk`
+  （莲宝的检索索引还没收）。按「重建索引」那几步重灌之后，把 build_daan_books.py 里的 `noAsk` 去掉再跑一遍
 - 样式改动请动 `public/css/` 下的板块文件，不要另建 `style.css`；新增文件须同时加进 `worker/css.js` 的 `ORDER`，否则不会下发
 - CSS 别改成并列多个 `<link>`：各自压缩会丢掉跨文件的重复模式，实测多传 9.4 KB，慢网下 FCP 多等 324ms
 - 浮层新增时记得加进 app.js 的 `OVERLAYS` 清单，否则没有 Esc、焦点也不归还（主题与语言弹层就漏过一轮）
