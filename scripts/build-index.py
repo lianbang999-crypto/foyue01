@@ -80,6 +80,8 @@ def embed(texts: list[str], key: str, retries=5) -> list[list[float]]:
 # ---- 收集全部块 ----
 items = []  # (id, text, metadata)
 for s in LIB['series']:
+    if s.get('lib'):
+        continue          # 蕅益大师文库不进这份索引：莲宝的「大安法师文库」只答大安法师讲记，不能混淆出处
     for c in s['chapters']:
         text = (ROOT / 'public/text' / c['path']).read_text('utf-8')
         for j, chunk in enumerate(split_chunks(text)):

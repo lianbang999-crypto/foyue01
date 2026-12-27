@@ -17,5 +17,8 @@ scripts/__pycache__/
 # 密钥文件(任何层级)——§126 事故补课:此前从未真正生效过
 secrets.txt
 
+# CBETA 的 XML 原档（约 9MB，build_ouyi.py 按固定 commit 取回并核对 sha256）
+.cbeta-src/
+
 # 字体子集化的源字体（26MB，脚本缺失时自动下载）
 .fontsrc/

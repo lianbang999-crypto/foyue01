@@ -13,6 +13,10 @@
 - **导航**：首页 / 听经 / 念佛 / 阅读 / 我的；平板（600–1023）左侧图示栏，电脑（≥1024）左侧栏
 - **文库**：大安法师文库与印光大师文钞合一。文钞数据不进本仓库，由 Worker 在 `/wc/data/`
   同源转取 wenchao 站的 `books.json` 与 `articles/<id>.json`（`js/wenchao.js` 渲染）
+- **蕅益大师文库**：陈列 13 部 88 章（另有一部只供引文链接打开，见 `build_ouyi.py` 的 `HIDDEN`），繁体原文，出自 CBETA（CC BY-NC-SA 4.0，见 `/ouyi-source.html`）。
+  `library.json` 里带 `lib: "oy"` 的各部就是，`seriesCount` / `chapterCount` 只数大安法师文库，不含它。
+  章节网址 `/read/oyNN/<章>`，`juan` 是原书卷次，id 与章次上线后不再改动。
+  引文链接写 `/read/oyNN/<章>?q=<引文>`，打开后滚到含这段引文的段落。版式见 `js/oytext.js`（网页与 Worker 共用）
 - **讲记 ⇄ 音频**：`js/pairs.js` 25 组对照（字数 ÷ 录音分钟 150–205 字/分逐集核对），
   讲记页「听本讲」、播放器「看文稿」
 - **莲宝**（原「问法」「问道」）：依据三选一 —— 大安法师文库走本站 `/api/ask`；
@@ -115,6 +119,8 @@ scripts/
   build-library.py    大安法师（讲法集）TXT/（docx/doc/GBK-txt）→ public/text/ + library.json
   build_daan_books.py 大安法师著述（校对定版）/ 七种 txt → public/text/s39–s45 + library.json，逐字校验；
                       由 build-library.py 调用，也可在任何系统上单独运行
+  build_ouyi.py       CBETA XML（固定 commit + sha256）→ public/text/oy*/ + library.json + ouyi-source.html，逐字校验
+  build-ouyi-font.py  蕅益大师文库的补字切片 → public/fonts/ouyi/
   build-index.py      public/text/ → 切块 → bge-m3 向量化 → vectors.ndjson（灌入 Vectorize）
   build-app-assets.py public/ → 安卓 APP 的 assets（并按 worker/css.js 的 ORDER 预拼 all.css）
 app-android/          安卓离线应用（自建 WebView，详见 app-android/README.md）
@@ -186,6 +192,9 @@ python3 scripts/build-app-assets.py  # 打安卓包前必跑：同步内容进 A
 - 尚未收入文库：《佛说无量寿经》讲记42讲完整版.docx、淨土宗教程（2018.1.16校）.doc（整本书需按讲拆分，待做）
 - 大安法师著述七种（s39–s45）在 `library.json` 里带 `by`（署名）、`heads`（小标题段序，阅读器据此排版）与 `noAsk`
   （莲宝的检索索引还没收）。按「重建索引」那几步重灌之后，把 build_daan_books.py 里的 `noAsk` 去掉再跑一遍
+- 蕅益大师文库不进莲宝的检索索引（build-index.py 会跳过），否则会被当成大安法师讲记作答。
+  正文外层带 `data-raw`，简繁转换遇到就绕开；新加的界面若显示它的正文或书名，也要带上
+- CBETA 文本仅限非营利使用：站上若要接广告或付费功能，蕅益大师文库须先另行评估
 - 样式改动请动 `public/css/` 下的板块文件，不要另建 `style.css`；新增文件须同时加进 `worker/css.js` 的 `ORDER`，否则不会下发
 - CSS 别改成并列多个 `<link>`：各自压缩会丢掉跨文件的重复模式，实测多传 9.4 KB，慢网下 FCP 多等 324ms
 - 浮层新增时记得加进 app.js 的 `OVERLAYS` 清单，否则没有 Esc、焦点也不归还（主题与语言弹层就漏过一轮）

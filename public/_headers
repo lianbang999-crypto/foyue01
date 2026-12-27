@@ -12,6 +12,10 @@
 /text/*
   Cache-Control: public, max-age=86400, s-maxage=604800
 
+# 没有陈列、只供引文链接打开的书（build_ouyi.py 的 HIDDEN）：不让搜索引擎收录
+/text/oy13/*
+  X-Robots-Tag: noindex
+
 # 品牌图与图标：改动即换文件名
 /img/*
   Cache-Control: public, max-age=604800, s-maxage=2592000
@@ -33,6 +37,10 @@
 # 霞鹜文楷切片（九色鹿主题）：文件名带内容指纹，改动即换名，可放心长缓存
 /fonts/wenkai/*
   Cache-Control: public, max-age=31536000, immutable
-# 切片目录表：重跑 build-font-subset.py 时才变
+/fonts/ouyi/*
+  Cache-Control: public, max-age=31536000, immutable
+# 切片目录表：重跑 build-font-subset.py / build-ouyi-font.py 时才变
+/fonts/ouyi.css
+  Cache-Control: public, max-age=86400, s-maxage=604800
 /fonts/wenkai.css
   Cache-Control: public, max-age=86400, s-maxage=604800
