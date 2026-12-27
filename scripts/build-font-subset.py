@@ -69,9 +69,16 @@ def ensure_source() -> None:
 def collect() -> tuple[Counter, set[str]]:
   freq: Counter = Counter()
   for fp in sorted((PUB / "text").rglob("*.txt")):
+    if fp.parent.name.startswith("oy"):
+      continue   # 蕅益大师文库是繁体原文，另有补字切片（build-ouyi-font.py），不搅乱这里的词频分层
     freq.update(ch for ch in fp.read_text(encoding="utf-8", errors="ignore") if CJK_RE.match(ch))
   for name in ("library.json", "catalog.json", "qa.json"):
-    freq.update(ch for ch in (PUB / name).read_text(encoding="utf-8") if CJK_RE.match(ch))
+    src = (PUB / name).read_text(encoding="utf-8")
+    if name == "library.json":
+      lib = json.loads(src)
+      lib["series"] = [s for s in lib["series"] if not s.get("lib")]
+      src = json.dumps(lib, ensure_ascii=False)
+    freq.update(ch for ch in src if CJK_RE.match(ch))
   wc = os.environ.get("WENCHAO_DATA")
   if wc and Path(wc).is_dir():
     n = 0

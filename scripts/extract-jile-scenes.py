@@ -157,6 +157,8 @@ def main():
 
     sources = []
     for s in lib['series']:
+        if s.get('lib'):
+            continue
         for ch in s['chapters']:
             sources.append({
                 'kind': '讲记', 'seriesId': s['id'], 'seriesTitle': s['title'],

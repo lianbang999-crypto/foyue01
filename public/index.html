@@ -284,17 +284,30 @@
         <h3 class="shelf-h"><span>印光大师文钞</span><small id="wcMeta">文白对照</small></h3>
         <ol class="flower-list" id="wcBooks"><li class="fl-skel">文钞目录载入中 …</li></ol>
       </section>
+      <section class="shelf" id="oyShelf" hidden>
+        <h3 class="shelf-h"><span>蕅益大师文库</span><small id="oyMeta">繁体原文</small></h3>
+        <ol class="flower-list" id="oyBooks"></ol>
+      </section>
       <section class="shelf">
         <h3 class="shelf-h"><span>大安法师文库</span><small><span id="wkSeriesCount"></span> 部 · <span id="wkChapterCount"></span> 篇</small></h3>
         <div class="lib-grid" id="wkGrid"></div>
       </section>
     </div>
     <div id="wkSeries" hidden>
-      <button class="back-btn" data-back="#wenku"><span aria-hidden="true">‹</span> 返回文库</button>
+      <button class="back-btn" id="wkSeriesBack" data-back="#wenku"><span aria-hidden="true">‹</span> <span id="wkSeriesBackT">返回文库</span></button>
       <h2 id="wkSeriesName"></h2>
       <p class="page-note" id="wkSeriesMeta"></p>
       <div id="wkSeriesAudio"></div>
       <ol class="ep-list" id="wkChapList"></ol>
+      <p class="oy-src" id="wkSeriesSrc"></p>
+    </div>
+    <!-- 蕅益大师文库：书目（繁体原文，出自 CBETA） -->
+    <div id="oyHome" hidden>
+      <button class="back-btn" data-back="#wenku"><span aria-hidden="true">‹</span> 返回文库</button>
+      <h2>蕅益大师文库</h2>
+      <p class="page-note" id="oyAllMeta"></p>
+      <ol class="flower-list" id="oyAll"></ol>
+      <p class="oy-src">蕅益智旭大师（1599–1655），净土宗第九祖。所收各部保留繁体原文，不作简繁转换。电子文本出自中华电子佛典协会（CBETA），依 CC BY-NC-SA 4.0 授权，仅供非营利使用。<a href="/ouyi-source.html">各书出处与版权</a></p>
     </div>
     <!-- 文钞一部书：卷 → 类 → 篇 -->
     <div id="wcBook" hidden>
