@@ -2,7 +2,7 @@
 // 音频（/audio/*，Range 分段）与问道接口（/api/*）不经缓存，永远直连网络。
 // 改动壳资源清单或需要强制刷新客户端缓存时，把 VER 加一。
 
-const VER = 'fy-v63';   // 2026-12-24 莲宝出处：书名带地点括注时也去重
+const VER = 'fy-v64';   // 2026-12-27 蕅益大师文库
 const SHELL = [
   '/js/analytics.js?v=20261009-stats1',
   '/',
@@ -23,6 +23,7 @@ const SHELL = [
   '/js/appinstall.js',
   '/js/pairs.js',
   '/js/wenchao.js',
+  '/js/oytext.js',
   '/js/fayu.js',
   '/js/fayu-data.js',
   '/favicon.png?v=lb1',

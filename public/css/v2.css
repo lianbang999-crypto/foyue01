@@ -314,6 +314,22 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
 .reader .wc-cred { font-size: 0.78em; color: var(--ink-cap); text-indent: 0; margin-top: 2em; }
 .reader .wc-cred a { color: var(--link); }
 .reader .block-label, .reader .seg-head { text-indent: 0; text-align: center; color: var(--accent); letter-spacing: 0.3em; font-size: 0.86em; }
+/* —— 蕅益大师文库（oytext.js）：标题、所注经文、偈颂、夹注、卷题署名、目次、插图 —— */
+.reader[data-raw] { font-family: var(--serif), "FY Rare"; }
+.reader h3 { font-size: 1.14em; line-height: 1.6; margin: 1.6em 0 0.6em; letter-spacing: 0.04em; }
+.reader h4 { font-size: 1.04em; line-height: 1.6; margin: 1.3em 0 0.5em; color: var(--accent); letter-spacing: 0.03em; }
+.reader .jz { font-size: 0.86em; color: var(--ink-2); }
+.reader .oy-by { text-indent: 0; text-align: center; font-size: 0.88em; line-height: 1.7; color: var(--ink-cap); margin-bottom: 0.4em; }
+.reader .oy-by + :not(.oy-by) { margin-top: 1.2em; }
+.reader .oy-jing { text-indent: 0; margin: 1.1em 0 0.7em; padding: 0.1em 0 0.1em 0.8em; border-left: 3px solid var(--accent-soft); }
+.reader .oy-jing + .oy-jing { margin-top: -0.7em; }
+.reader .oy-ji { text-indent: 0; padding-left: 1.4em; margin-bottom: 0.5em; }
+.reader .oy-li { text-indent: -1em; padding-left: 1em; margin-bottom: 0.45em; line-height: 1.75; }
+.oy-fig { margin: 1.2em 0; text-align: center; }
+.oy-fig img { max-width: 100%; max-height: 80vh; height: auto; background: #fff; padding: 10px; border-radius: 8px; box-sizing: border-box; }
+.oy-src, .reader .oy-src { text-indent: 0; text-align: left; font-size: 0.84rem; line-height: 1.8; letter-spacing: 0.02em; color: var(--ink-cap); margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.oy-src:empty { display: none; }
+.oy-src a { color: var(--link); display: inline-block; padding: 4px 0; }
 .rd-foot { display: none; }
 @media (max-width: 599px) {
   body[data-view="reader"] .rd-foot {
@@ -427,7 +443,7 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
 }
 /* 列表两栏（平板宽一点起） */
 @media (min-width: 760px) {
-  .flower-list.series-list, #wkGrid .flower-list, #wcBooks { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+  .flower-list.series-list, #wkGrid .flower-list, #wcBooks, #oyBooks, #oyAll { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
   .flower-list.series-list > li:nth-last-child(2):nth-child(odd), #wkGrid .flower-list > li:nth-last-child(2):nth-child(odd), #wcBooks > li:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
 }
 /* 莲宝页满屏，但宽屏留出侧栏（侧栏里「莲宝」亮着） */
