@@ -13,9 +13,10 @@
 - **导航**：首页 / 听经 / 念佛 / 阅读 / 我的；平板（600–1023）左侧图示栏，电脑（≥1024）左侧栏
 - **文库**：大安法师文库与印光大师文钞合一。文钞数据不进本仓库，由 Worker 在 `/wc/data/`
   同源转取 wenchao 站的 `books.json` 与 `articles/<id>.json`（`js/wenchao.js` 渲染）
-- **蕅益大师文库**：14 部 107 章，繁体原文，出自 CBETA（CC BY-NC-SA 4.0，见 `/ouyi-source.html`）。
+- **蕅益大师文库**：陈列 13 部 88 章（另有一部只供引文链接打开，见 `build_ouyi.py` 的 `HIDDEN`），繁体原文，出自 CBETA（CC BY-NC-SA 4.0，见 `/ouyi-source.html`）。
   `library.json` 里带 `lib: "oy"` 的各部就是，`seriesCount` / `chapterCount` 只数大安法师文库，不含它。
-  章节网址 `/read/oyNN/<章>`，`juan` 是原书卷次，id 与章次上线后不再改动。版式见 `js/oytext.js`（网页与 Worker 共用）
+  章节网址 `/read/oyNN/<章>`，`juan` 是原书卷次，id 与章次上线后不再改动。
+  引文链接写 `/read/oyNN/<章>?q=<引文>`，打开后滚到含这段引文的段落。版式见 `js/oytext.js`（网页与 Worker 共用）
 - **讲记 ⇄ 音频**：`js/pairs.js` 25 组对照（字数 ÷ 录音分钟 150–205 字/分逐集核对），
   讲记页「听本讲」、播放器「看文稿」
 - **莲宝**（原「问法」「问道」）：依据三选一 —— 大安法师文库走本站 `/api/ask`；

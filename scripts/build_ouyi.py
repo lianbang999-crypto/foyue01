@@ -63,6 +63,10 @@ BOOKS = [
     ('oy13', 'X40n0719', '卍续藏第 40 册', '重治毗尼事义集要', 17),
     ('oy14', 'B24n0136', '大藏经补编第 24 册', '选佛谱', 6),
 ]
+# 暂不公开陈列的书：不进 library.json（书目、搜索、部数、sitemap 因此都没有它），也不进出处页；
+# 目录另存 public/text/<id>/index.json，只有带着 /read/<id>/<章> 的引文链接才打得开，页面标 noindex。
+# 要公开时从这里拿掉再重建即可，章节网址不变
+HIDDEN = {'oy13'}
 SHA256 = {
     'B24n0136': '5e7281e18789fe197d5a78892937e7a01a3d3d1be33b761749340f2f3d64c318',
     'J36nB348': '59564f35e0e0122d48309d6fcf54da6cf0d4670d0d8571ef897870d1bf904841',
@@ -435,6 +439,7 @@ def build(write_dir: Path | None = None, verbose=True):
                 'gaiji': [[a, b] for a, b in sorted(bk.used.items())],
             },
             'chapters': index,
+            **({'hidden': True} if sid in HIDDEN else {}),
         })
         if write_dir:
             d = write_dir / sid
@@ -443,6 +448,9 @@ def build(write_dir: Path | None = None, verbose=True):
                 old.unlink()
             for c, text in zip(index, files):
                 (write_dir / c['path']).write_text(text, 'utf-8')
+            (d / 'index.json').unlink(missing_ok=True)
+            if sid in HIDDEN:
+                (d / 'index.json').write_text(json.dumps(series[-1], ensure_ascii=False, indent=1), 'utf-8')
         if verbose:
             print(f'  {sid} {cb} {title}：{juans} 卷 {len(index)} 章，{chars} 字逐字相符，夹注 {notes}，插图 {figs}，代字 {len(bk.used)} 种')
     if verbose:
@@ -519,7 +527,7 @@ def merge(series: list):
 
 if __name__ == '__main__':
     check = '--check' in sys.argv
-    s = build(None if check else OUT_TEXT)
+    s = [x for x in build(None if check else OUT_TEXT) if not x.get('hidden')]
     if not check:
         merge(s)
         source_page(s)

@@ -40,12 +40,27 @@ export function oyLine(line) {
   return `<p class="${KIND[k]}">${oyInline(t)}</p>`;
 }
 
+/** 引文定位：在各段里找到含这段引文的那一段（只比汉字，标点、夹注括号、空格都不计），找不到回 -1 */
+const han = (t) => String(t).normalize('NFC').replace(/[^\p{Script=Han}]/gu, '');
+export function oyFind(texts, quote) {
+  const q = han(quote);
+  if (q.length < 4) return -1;
+  const all = texts.map(han);
+  for (const k of [q, q.slice(0, 16), q.slice(0, 8)]) {
+    const i = all.findIndex((t) => t.includes(k));
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+
 /** 每章末尾、每部书目页都带的出处一行（CBETA 要求附版权说明与版本） */
 export function oySource(s) {
   const c = s.src;
   return `底本：${esc(c.canon)}，CBETA 编号 ${esc(c.cb)}（${esc(c.ver)}）。`
     + '电子文本由中华电子佛典协会（CBETA）整理，依 CC BY-NC-SA 4.0 授权，仅供非营利使用。'
-    + `<a href="${OY_SOURCE}#${esc(s.id)}">出处与版权</a>`;
+    + (s.hidden   // 不在出处页列名的书，把标点与缺字说明一并写在这里
+      ? `${oyPunct(s)}。${c.gaiji.length ? `缺字以通用字或组字式代替：${c.gaiji.map(([a, b]) => (a === b ? esc(a) : `${esc(a)} 作「${esc(b)}」`)).join('；')}。` : ''}<a href="${OY_SOURCE}">授权说明</a>`
+      : `<a href="${OY_SOURCE}#${esc(s.id)}">出处与版权</a>`);
 }
 
 /** 整章：篇眉、章名、正文、出处 */

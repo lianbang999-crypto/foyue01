@@ -8,7 +8,7 @@ import {
   nowMs, setClockSkew, clockSkewMs, EPOCH_UTC_MS,
 } from './station.js';
 import { SERIES_INTROS } from './intros.js';
-import { OY_NAME, isOy, oyChapter, oyInline, oySource, oyPunct } from './oytext.js';
+import { OY_NAME, isOy, oyChapter, oyFind, oyInline, oySource, oyPunct } from './oytext.js';
 import { initI18n } from './i18n.js';
 import {
   markDialog, setBackgroundInert, trapTab, initSkipLink, announce,
@@ -72,6 +72,7 @@ let reader = { chapters: null, idx: 0, path: null, backHash: '#wenku' };
 let pendingReaderBack = null;      // 从问法引用跳转阅读时，返回键回问法
 let askBackHash = '#home';         // 问法独占整屏，返回键回进入前的那一页
 let pendingHlTarget = null;        // 从「我的划线」跳转时定位到的段落 {path, p}
+let oyQuote = '';                  // 引文链接带来的引文，用一次即弃
 let allChapters = null;            // 文库全部篇目（阅读页标题搜索用）
 let listenAcc = 0;                 // 本月听经：尚未落盘的秒数
 
@@ -83,7 +84,8 @@ async function init() {
   // 区别仅在正文得自己取一次。URL 一并归一到 hash 形式，站内导航与分享沿用同一套。
   if (!location.hash) {
     const m = location.pathname.match(/^\/(read|wkseries|qa|series)\/(.+?)\/?$/);
-    if (m) history.replaceState(null, '', `/#${m[1]}/${m[2]}`);
+    // 引文链接 /read/oyNN/<章>?q=<引文>：记下引文，正文排好后滚到那一段
+    if (m) { oyQuote = new URLSearchParams(location.search).get('q') || ''; history.replaceState(null, '', `/#${m[1]}/${m[2]}`); }
   }
   // 入口域名感知（同一 Worker，不拆站）：无锚点访问默认直达对应模块
   if (!location.hash) {
@@ -1672,12 +1674,37 @@ function openWkSeries(sid) {
   ).join('');
 }
 
+// 没有陈列、只供引文链接打开的书：目录不在 library.json，跟着正文放（见 build_ouyi.py 的 HIDDEN）
+const oyHidden = {};
+async function loadHidden(sid) {
+  if (!/^oy\d+$/.test(sid)) return null;
+  return oyHidden[sid] ??= await fetchJson(`/text/${sid}/index.json`).catch(() => null);
+}
+
 async function openChapter(spec) {
   const [sid, nStr] = spec.split('/');
-  const s = library.series.find((x) => x.id === sid);
+  let s = library.series.find((x) => x.id === sid);
+  if (!s) {
+    s = await loadHidden(sid);
+    if (location.hash !== `#read/${spec}`) return;   // 等待期间已换页
+  }
   const n = Number(nStr);
   const chap = s?.chapters.find((c) => c.n === n);
   if (!chap) { location.hash = '#wenku'; return; }
+  if (s.hidden) {   // 只开引到的这一章：没有目录、上下章、收藏，也不记进「接着读」
+    pendingReaderBack = null;
+    reader = {
+      chapters: null, idx: 0, path: chap.path, backHash: '#wenku/ouyi', sid,
+      title: chap.title, series: s.title, shareHash: `#read/${spec}`, sharePath: `/read/${spec}`,
+      oy: { s, chap },
+    };
+    updateBookmark();
+    $('#readerPos').textContent = '';
+    $('#readerNextCard').innerHTML = '';
+    document.querySelector('.reader-nav').hidden = true;
+    await renderReader(chap.title, chap.path, s.title);
+    return;
+  }
   const back = pendingReaderBack || `#wkseries/${sid}`;
   pendingReaderBack = null;
   reader = {
@@ -1764,9 +1791,12 @@ async function renderReader(title, path, subtitle, html = null) {
   const prog = readProg(path);
   const hlT = pendingHlTarget && pendingHlTarget.path === path ? pendingHlTarget : null;
   pendingHlTarget = null;
+  const at = oyQuote && reader.oy ? oyFind([...body.children].map((x) => x.textContent), oyQuote) : -1;
+  oyQuote = '';
   setTimeout(() => {
     const kids = body.children;
-    if (hlT && kids[hlT.p]) {
+    if (at >= 0) scrollToPara(at);
+    else if (hlT && kids[hlT.p]) {
       scrollToPara(hlT.p);
     } else if (prog && prog.p != null && kids[prog.p]) {
       const topLine = ($('.reader-bar').offsetHeight || 44) + 8;

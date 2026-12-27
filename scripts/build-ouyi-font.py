@@ -44,7 +44,8 @@ def main():
     fs.ensure_source()
     lib = json.loads((ROOT / 'public' / 'library.json').read_text('utf-8'))
     freq = Counter()
-    for s in lib['series']:
+    hidden = [json.loads(p.read_text('utf-8')) for p in sorted((ROOT / 'public' / 'text').glob('oy*/index.json'))]
+    for s in lib['series'] + hidden:
         if s.get('lib') != 'oy':
             continue
         freq.update(json.dumps(s, ensure_ascii=False))

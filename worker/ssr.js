@@ -76,7 +76,9 @@ const oyParent = ['蕅益大师文库', `${SITE}/wenku/ouyi`];
 
 async function pageRead(env, origin, sid, n) {
   const lib = await assetJson(env, origin, '/library.json');
-  const s = lib.series.find((x) => x.id === sid);
+  // 没有陈列、只供引文链接打开的书：目录跟着正文放（build_ouyi.py 的 HIDDEN），不给搜索引擎收录
+  const s = lib.series.find((x) => x.id === sid)
+    || (/^oy\d+$/.test(sid) ? await assetJson(env, origin, `/text/${sid}/index.json`).catch(() => null) : null);
   const chap = s?.chapters.find((c) => c.n === Number(n));
   if (!chap) return null;
   const text = await assetText(env, origin, '/text/' + chap.path);
@@ -98,15 +100,16 @@ async function pageRead(env, origin, sid, n) {
     path: chap.path,
     // 注入阅读器正文槽。结构与 renderReader 生成的一致，SPA 接管后无缝。
     raw: oy,
+    noindex: !!s.hidden,
     body: oy ? oyChapter(text, s, chap) : `<p class="reader-sub">${esc(s.title)}</p><h2>${esc(chap.title)}</h2>`
       + paras.map((x) => `<p>${esc(x)}</p>`).join(''),
     // 上一篇/下一篇给爬虫留出爬行路径，孤岛页面不易被收录
-    links: [
+    links: s.hidden ? [] : [
       { rel: 'prev', href: prev ? `${SITE}/read/${sid}/${prev.n}` : null },
       { rel: 'next', href: next ? `${SITE}/read/${sid}/${next.n}` : null },
       { rel: 'up', href: `${SITE}/wkseries/${sid}` },
     ].filter((l) => l.href),
-    jsonld: [{
+    jsonld: s.hidden ? [] : [{
       '@type': 'Article',
       headline: chap.title,
       description: summarize(paras.join(' ')),
@@ -413,6 +416,7 @@ export async function serveSSR(request, env, url) {
   ].join('\n');
 
   const out = new HTMLRewriter()
+    .on('meta[name="robots"]', { element(e) { if (page.noindex) e.setAttribute('content', 'noindex, nofollow, noarchive'); } })
     .on('title', { element(e) { e.setInnerContent(page.title); } })
     .on('meta[name="description"]', { element(e) { e.setAttribute('content', page.desc); } })
     .on('link[rel="canonical"]', { element(e) { e.setAttribute('href', page.canonical); } })
@@ -436,6 +440,7 @@ export async function serveSSR(request, env, url) {
       'Content-Type': 'text/html; charset=utf-8',
       // 内容是静态的讲记原文，改动只在重建文库时；边缘存久些，浏览器短些
       'Cache-Control': 'public, max-age=300, s-maxage=86400',
+      ...(page.noindex ? { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } : {}),
     },
   });
 }
