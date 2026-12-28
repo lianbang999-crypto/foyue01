@@ -241,10 +241,13 @@ if (window.visualViewport) {
 /* ================= 渲染 ================= */
 
 // 文库规模由调用方给出：问法模块不持有目录数据，免得和 app.js 各存一份
+/** 莲宝查得到的篇数：只算已进检索索引的讲记与问答，免得说大了 */
+const corpusSize = (l) => l.series.reduce((n, s) => n + (s.lib || s.noAsk ? 0 : s.count), 0) + l.qaCount;
+
 export function buildWenda(library) {
   lib = library;
   const wd = $('#wdCorpus');
-  if (wd) wd.textContent = library.chapterCount + library.qaCount;
+  if (wd) wd.textContent = corpusSize(library);
   syncBasisUI();
   if (cur && !cur.msgs.length) renderLog();   // 空态里的「今日一问」要等目录到了才有
 }
@@ -271,7 +274,7 @@ function todayQuestion() {
 }
 
 function emptyHtml() {
-  const n = lib ? lib.chapterCount + lib.qaCount : 0;
+  const n = lib ? corpusSize(lib) : 0;
   const today = todayQuestion();
   const recent = listed().filter((t) => t !== cur).slice(0, 3);
   return `<div class="ask-empty">

@@ -140,7 +140,7 @@ async function pageWkSeries(env, origin, sid) {
     hash: `#wkseries/${sid}`,
     // 目录页正文即篇目清单，每篇一条真实链接供爬虫深入
     body: `<p class="reader-sub">${oy ? OY_NAME : '净土讲记'}</p><h2>${esc(s.title)}</h2>`
-      + (oy ? `<p>${esc(s.src.author)}。${s.juans} 卷，分 ${s.count} 章。</p>` : `<p>全 ${s.count} 篇。</p>`) + '<ol>'
+      + (oy ? `<p>${esc(s.src.author)}。${s.juans} 卷，分 ${s.count} 章。</p>` : `<p>${s.by ? `${esc(s.by)}。` : ''}全 ${s.count} 篇。</p>`) + '<ol>'
       + s.chapters.map((c) =>
         `<li><a href="/read/${esc(sid)}/${c.n}">${esc(c.title)}</a></li>`).join('')
       + '</ol>' + (oy ? `<p class="oy-src">${oySource(s)}<br>${oyPunct(s)}。</p>` : ''),
@@ -152,6 +152,7 @@ async function pageWkSeries(env, origin, sid) {
       inLanguage: oy ? 'zh-Hant' : 'zh-Hans',
       ...(oy ? OY_LD(s) : {}),
       numberOfPages: s.count,
+      ...(s.by ? { author: { '@type': 'Person', name: '大安法师' } } : {}),
       publisher: { '@id': `${SITE}/#organization` },
       hasPart: s.chapters.map((c) => ({
         '@type': 'Chapter', name: c.title, position: c.n, url: `${SITE}/read/${sid}/${c.n}`,
