@@ -5,6 +5,7 @@
 //   node scripts/push-index.mjs write  daan-books   补进去，再逐项核对
 //   node scripts/push-index.mjs remove daan-books   反悔：只删这一批的块
 //   最后一个参数：daan-books（大安法师七部著述，进 foyue-wenku / chunks_fts）
+//               daan-missing（find-gaps.mjs 列出的旧块，只补向量）
 //               ouyi（蕅益大师文库，进 foyue-ouyi / chunks_ouyi，没有就新建）
 //
 // 要先跑 build-index.py --set <同一批>（check 只要 --fts-only 那份，不必向量化）。
@@ -23,13 +24,19 @@ export const SETS = {
     index: 'foyue-wenku', table: 'chunks_fts', create: false,
     owns: (id) => /^s(39|4[0-5])-\d\d-\d{3}$/.test(id), fold: (t) => t,
   },
+  // 只补向量：这些块的全文行本来就在，见 find-gaps.mjs
+  'daan-missing': {
+    index: 'foyue-wenku', table: 'chunks_fts', create: false, vectorsOnly: true,
+    owns: (id) => !id.startsWith('oy'), fold: (t) => t,
+  },
   ouyi: {
     index: 'foyue-ouyi', table: 'chunks_ouyi', create: true,
     owns: (id) => /^oy\d\d-\d\d-\d{3}$/.test(id), fold: foldHan,
   },
 };
-const D1 = 'aeaff457-aa95-476b-8c2d-352070ddaa2e';   // foyue-wenku-fts，与 wrangler.jsonc 的 KB 同一个库
+export const D1 = 'aeaff457-aa95-476b-8c2d-352070ddaa2e';   // foyue-wenku-fts，与 wrangler.jsonc 的 KB 同一个库
 const DIMS = 1024;                                   // BAAI/bge-m3
+const V = (n) => `/vectorize/v2/indexes/${n}`;
 const VEC_BATCH = 500, ROW_BATCH = 50;
 const PROBE = 's01-01-000';                          // 拿一条老向量核对模型：同一段文字重算一遍，须几乎重合
 
@@ -40,13 +47,9 @@ const cosine = (a, b) => {
   return d / Math.sqrt(x * y);
 };
 
-export async function run({ mode, set, rows, vectors, probes = [], env, fetch = globalThis.fetch, log = console.log,
-  sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
-  const S = SETS[set];
-  if (!S || !['check', 'write', 'remove'].includes(mode)) throw new Error('用法：push-index.mjs check|write|remove daan-books|ouyi');
+/** 调 Cloudflare 接口。忙或限流时等一等再试；权限不够、参数不对当场停。 */
+export function cloudflare({ env, fetch = globalThis.fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const base = `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}`;
-
-  /** 调 Cloudflare 接口。忙或限流时等一等再试；权限不够、参数不对当场停。 */
   async function cf(path, init = {}, { missingOk = false } = {}) {
     for (let i = 0; ; i++) {
       let r, body;
@@ -65,8 +68,6 @@ export async function run({ mode, set, rows, vectors, probes = [], env, fetch = 
   }
   const post = (path, o) => cf(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) });
   const sql = async (q, ...params) => (await post(`/d1/database/${D1}/query`, { sql: q, params }))[0].results;
-  const V = (n) => `/vectorize/v2/indexes/${n}`;
-
   /** 向量库里现有的全部 id */
   async function idsOf(index) {
     const out = new Set();
@@ -77,6 +78,14 @@ export async function run({ mode, set, rows, vectors, probes = [], env, fetch = 
       cursor = r.nextCursor;
     }
   }
+  return { cf, post, sql, idsOf };
+}
+
+export async function run({ mode, set, rows, vectors, probes = [], env, fetch = globalThis.fetch, log = console.log,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+  const S = SETS[set];
+  if (!S || !['check', 'write', 'remove'].includes(mode)) throw new Error('用法：push-index.mjs check|write|remove daan-books|ouyi');
+  const { cf, post, sql, idsOf } = cloudflare({ env, fetch, sleep });
 
   // —— 本批自查：id 不重复，且都归这一批管（绝不碰别的块）——
   const ids = rows.map((r) => r.cid);
@@ -98,7 +107,11 @@ export async function run({ mode, set, rows, vectors, probes = [], env, fetch = 
   const had = ids.filter((id) => before.has(id)).length;
   log(`现有：向量 ${before.size}（本批已在 ${had}），全文 ${rowsBefore} 行（本批已在 ${mineBefore}）${info ? '' : '，向量库尚未建立'}`);
 
-  /** 每条全文行切好二元。参数一律走 json_each，一条语句一个参数，绕开 D1 每句 100 个参数的上限 */
+  if (S.vectorsOnly) {
+    if (mode === 'remove') throw new Error(`${set} 不能撤下：这些块的全文行是原有的`);
+    if (mineBefore !== ids.length) throw new Error(`全文表里只有本批的 ${mineBefore} 行，应为 ${ids.length}`);
+    if (had) throw new Error(`本批有 ${had} 块已在向量库里，名单过时了，重跑 find-gaps.mjs`);
+  }
   const others = rowsBefore - mineBefore;
   const keep = [...before].filter((id) => !ids.includes(id));
 
@@ -151,18 +164,20 @@ export async function run({ mode, set, rows, vectors, probes = [], env, fetch = 
     log(`已新建全文表 ${S.table}`);
   }
   for (const part of chunksOf(vectors, VEC_BATCH)) {
-    await cf(`${V(S.index)}/upsert?unparsable-behavior=error`, {
+    await cf(`${V(S.index)}/${S.vectorsOnly ? 'insert' : 'upsert'}?unparsable-behavior=error`, {
       method: 'POST', headers: { 'Content-Type': 'application/x-ndjson' }, body: part.map((v) => JSON.stringify(v)).join('\n') + '\n',
     });
   }
   log(`向量已送出 ${vectors.length} 条`);
-  for (const part of chunksOf(rows, ROW_BATCH)) {
+  // 参数一律走 json_each，一条语句一个参数，绕开 D1 每句 100 个参数的上限。
+  // 只补向量时用 insert（已有的 id 一概不覆盖），全文表一行不动
+  for (const part of S.vectorsOnly ? [] : chunksOf(rows, ROW_BATCH)) {
     const data = JSON.stringify(part.map((r) => [cjkBigrams(S.fold(r.text)).join(' '), r.cid, r.text, r.title, r.series, r.path, r.kind]));
     await sql(`DELETE FROM ${S.table} WHERE cid IN (SELECT json_extract(value,'$[1]') FROM json_each(?1))`, data);
     await sql(`INSERT INTO ${S.table}(bigrams,cid,text,title,series,path,kind) SELECT `
       + [0, 1, 2, 3, 4, 5, 6].map((i) => `json_extract(value,'$[${i}]')`).join(',') + ' FROM json_each(?1)', data);
   }
-  log(`全文已写入 ${rows.length} 行`);
+  log(S.vectorsOnly ? '全文行原本就在，没有改动' : `全文已写入 ${rows.length} 行`);
 
   // —— 核对：老的一条不少，新的一条不缺，也没有重复 ——
   const [t] = await sql(`SELECT count(*) AS n, count(DISTINCT cid) AS d FROM ${S.table}`);
