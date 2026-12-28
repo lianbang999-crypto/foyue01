@@ -103,6 +103,8 @@ test('his Traditional text quoted in Simplified still verifies; a made-up quote 
   const good = await ask({ q: '甲问甲问', lib: 'oy', kw: ['无此词语'], vec: [c.cid], gen: `大师说「${foldHan(quote)}」[1]。` });
   assert.equal(good.done.verify.faithful, true);
   assert.equal(good.done.verify.quoteChecked, 1);
+  const bold = await ask({ q: '丙问丙问', lib: 'oy', kw: ['无此词语'], vec: [c.cid], gen: `大师说「**${quote}**」[1]。` });
+  assert.equal(bold.done.verify.faithful, true);   // 引文加粗不算引错
   const bad = await ask({ q: '乙问乙问', lib: 'oy', kw: ['无此词语'], vec: [c.cid], gen: '大师说「此句书中并无其文」[1]。' });
   assert.equal(bad.done.verify.faithful, false);
 });
