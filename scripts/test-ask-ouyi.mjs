@@ -54,24 +54,24 @@ async function ask({ q, lib, vec = [], kw = ['念佛'], path = '/api/ask', gen =
   return { status: 200, sources: ev.sources, answer: ev.delta?.text || '', done: ev.done, system, user, seen, cache };
 }
 
-test('no lib (蓮寶 App, old pages): the seven new books and 蕅益大师 never reach it, on both doors', async () => {
-  for (const path of ['/api/ask', '/api/ask/passages']) {
-    const r = await ask({ q: '念佛的方法', path, vec: ['s40-02-001', 's41-05-001', 'old-1'] });
-    const got = r.sources || r.json.passages;
-    assert.deepEqual(got.map((s) => s.path), ['s01/01.txt']);
-    if (r.system) assert.ok(!r.system.includes('八、') && r.system.endsWith('三两句能答完的短答不必分节。'));
-    if (r.json) assert.ok(!r.json.passages[0].text.startsWith('〔'));
+test('大安法师文库, with lib daan (the page) or none (蓮寶 App, old pages): the new books are in, nothing of 蕅益大师', async () => {
+  for (const lib of ['daan', undefined]) {
+    for (const path of ['/api/ask', '/api/ask/passages']) {
+      const r = await ask({ q: '念佛的方法', lib, path, vec: ['s40-02-001', 'old-1'] });
+      const got = (r.sources || r.json.passages).map((s) => s.path);
+      assert.ok(got.some((p) => p.startsWith('s40/')) && got.includes('s01/01.txt'));
+      assert.ok(got.every((p) => !p.startsWith('oy')));
+      assert.ok(r.seen.index.every((n) => n === 'foyue-wenku') && r.seen.index.length);
+      assert.ok(r.seen.sql.every((s) => !s.includes('chunks_ouyi')) && r.seen.sql.length);
+    }
   }
 });
 
-test('lib daan (the page): 大安法师文库 with the new books, nothing of 蕅益大师', async () => {
-  for (const path of ['/api/ask', '/api/ask/passages']) {
-    const r = await ask({ q: '念佛的方法', lib: 'daan', path, vec: ['s40-02-001'] });
-    assert.ok((r.sources || r.json.passages).some((s) => s.path.startsWith('s40/')));
-    assert.ok(r.seen.index.every((n) => n === 'foyue-wenku') && r.seen.index.length);
-    assert.ok(r.seen.sql.every((s) => !s.includes('chunks_ouyi')) && r.seen.sql.length);
-    assert.ok((r.sources || r.json.passages).every((s) => !s.path.startsWith('oy')));
-  }
+test('only old lectures found: the prompt and the passages are as they always were', async () => {
+  const r = await ask({ q: '庚问庚问', kw: ['无此词语'], vec: ['old-1'] });
+  assert.ok(!r.system.includes('八、') && r.system.endsWith('三两句能答完的短答不必分节。'));
+  const p = await ask({ q: '辛问辛问', kw: ['无此词语'], vec: ['old-1'], path: '/api/ask/passages' });
+  assert.ok(!p.json.passages[0].text.startsWith('〔'));
 });
 
 test('lib oy: only 蕅益大师文库 is read, the prompt names him and nobody else', async () => {
@@ -128,9 +128,7 @@ test('same question, different library: separate cache; unknown library refused'
   const cache = new Map();
   await ask({ q: '念佛与参禅', lib: 'daan', vec: ['s40-02-001'], cache });
   const b = await ask({ q: '念佛与参禅', lib: 'oy', vec: ['oy01-01-003'], cache });
-  const c = await ask({ q: '念佛与参禅', vec: ['old-1'], cache });
-  assert.equal(cache.size, 3);
-  assert.equal(c.sources[0].path, 's01/01.txt');
+  assert.equal(cache.size, 2);
   assert.ok(b.sources[0].path.startsWith('oy'));
   assert.equal((await ask({ q: '念佛与参禅', lib: 'wenchao' })).status, 400);
 });
