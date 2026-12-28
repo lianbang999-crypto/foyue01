@@ -32,6 +32,8 @@
 #   python3 scripts/build-index.py --dry        # 只切块看数目与样例 id，不写任何文件
 #   python3 scripts/build-index.py --fts-only   # 只重出全文索引行（不调用 API，秒出）
 #   SF_KEY=sk-xxx python3 scripts/build-index.py   # 两份都出（要向量化，几分钟）
+#   python3 scripts/build-index.py --local --shard 0/6   # 不用密钥：下载同一个公开模型自己算，分六份的第一份
+#   python3 scripts/build-index.py --probe      # 自己算 20 段老讲记，给 push-index.mjs 核对模型用
 #   以上都可加 --set daan（默认，大安法师文库全部）/ daan-books（s39–s45 七部著述）/ ouyi（蕅益大师文库）
 
 import json, os, re, sys, time, urllib.request
@@ -55,6 +57,13 @@ BATCH = 32      # 每次 embedding 请求的输入条数
 
 DRY = '--dry' in sys.argv
 FTS_ONLY = '--fts-only' in sys.argv
+PROBE = '--probe' in sys.argv
+LOCAL = '--local' in sys.argv or PROBE
+SHARD, SHARDS = map(int, sys.argv[sys.argv.index('--shard') + 1].split('/')) if '--shard' in sys.argv else (0, 1)
+if PROBE and SET != 'daan':
+    sys.exit('--probe 只用于大安法师文库的老块，不要加 --set')
+if SHARDS > 1:
+    OUT = OUT.with_name(f'vectors{TAG}.{SHARD}.ndjson')
 
 
 def split_chunks(text: str, hard=False) -> list[str]:
@@ -117,6 +126,14 @@ def fold_han(s: str) -> str:
 def embed_text(chunk: str) -> str:
     """送去向量化的文字。大安法师文库就是原块；蕅益大师文库去记号、转简体"""
     return fold_han(MARK.sub('', chunk)).strip() if OUYI else chunk
+
+
+def embed_local(texts: list[str]) -> list[list[float]]:
+    """同一个公开模型在本机算（pip install sentence-transformers）。版本钉死，免得哪天悄悄换了权重"""
+    if not hasattr(embed_local, 'model'):
+        from sentence_transformers import SentenceTransformer
+        embed_local.model = SentenceTransformer('BAAI/bge-m3', revision='5617a9f61b028005a4858fdac845db406aefb181', device='cpu')
+    return embed_local.model.encode(texts, batch_size=8, normalize_embeddings=True).tolist()
 
 
 def embed(texts: list[str], key: str, retries=5) -> list[list[float]]:
@@ -198,6 +215,14 @@ def write_fts():
           else f'  灌库：node scripts/push-index.mjs write {SET}')
 
 
+if PROBE:
+    picks = items[::len(items) // 19][:20]
+    with open(ROOT / 'scripts/probes.ndjson', 'w', encoding='utf-8') as f:
+        for (vid, txt, _), v in zip(picks, embed_local([x[1] for x in picks])):
+            f.write(json.dumps({'id': vid, 'text': txt, 'values': v}, ensure_ascii=False) + '\n')
+    print(f'✓ 核对用的老块 {len(picks)} 段 → probes.ndjson')
+    sys.exit(0)
+
 write_fts()
 if FTS_ONLY:
     print('\n--fts-only：跳过向量化。')
@@ -205,13 +230,16 @@ if FTS_ONLY:
 
 
 # ---- 一、向量索引 ----
-SF_KEY = os.environ.get('SF_KEY') or sys.exit('缺少 SF_KEY 环境变量（只出全文索引可加 --fts-only）')
+SF_KEY = '' if LOCAL else os.environ.get('SF_KEY') or sys.exit('缺少 SF_KEY 环境变量（没有密钥可加 --local，只出全文索引可加 --fts-only）')
+# 按长短排过再分份：一批里长短相近，本机算得快；各份分量也相当。push-index.mjs 按 id 归位，次序无妨
+items = sorted(items, key=lambda x: len(x[1]))[SHARD::SHARDS] if LOCAL else items
 print(f'\n开始向量化（批 {BATCH}）', flush=True)
 t0 = time.time()
 with open(OUT, 'w', encoding='utf-8') as f:
     for i in range(0, len(items), BATCH):
         batch = items[i:i + BATCH]
-        vecs = embed([embed_text(x[1]) for x in batch], SF_KEY)
+        texts = [embed_text(x[1]) for x in batch]
+        vecs = embed_local(texts) if LOCAL else embed(texts, SF_KEY)
         for (vid, _, meta), v in zip(batch, vecs):
             f.write(json.dumps({'id': vid, 'values': v, 'metadata': meta}, ensure_ascii=False) + '\n')
         done = i + len(batch)

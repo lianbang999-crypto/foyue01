@@ -65,8 +65,8 @@
   关键词索引没建好时问道照常能用，只是悄悄退回纯向量，**不看这里发现不了**
 - 改了检索逻辑或提示词，**务必把 `RETRIEVAL_VERSION` 加一**，否则旧缓存会遮住新逻辑
 - 补新书进索引（平时用这个，不必全量重灌）：GitHub 的 Actions →「更新莲宝索引」→ Run workflow，
-  先选 `check`（只看不写），再选 `write`。两把钥匙放在仓库的 Actions Secrets：`SF_KEY`、`CLOUDFLARE_INDEX_TOKEN`
-  （权限只要 Vectorize 编辑与 D1 编辑）。可重复运行；撤下选 `remove`。
+  先选 `check`（只看不写），再选 `write`。向量用同一个公开模型 bge-m3 在 Actions 里自己算，不需要硅基流动的密钥；
+  写入前先拿 20 段老讲记核对模型。Cloudflare 令牌要有 Vectorize 编辑与 D1 编辑两项权限。可重复运行；撤下选 `remove`。
   演练：`node --test scripts/test-push-index.mjs`（假的 Cloudflare，真的 SQLite 全文表，不连网）
 - **蕅益大师文库另立一套索引**：向量库 `foyue-ouyi`、全文表 `chunks_ouyi`。`foyue-wenku` 不只本站在读
   （`agent/`、蓮寶 App 都把里头的每一段当作大安法师文库），混在一起就会把蕅益大师的话说成大安法师讲的。

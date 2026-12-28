@@ -8,12 +8,13 @@
 //               ouyi（蕅益大师文库，进 foyue-ouyi / chunks_ouyi，没有就新建）
 //
 // 要先跑 build-index.py --set <同一批>（check 只要 --fts-only 那份，不必向量化）。
-// 环境变量：CLOUDFLARE_API_TOKEN（Vectorize 编辑 + D1 编辑）、CLOUDFLARE_ACCOUNT_ID、SF_KEY（核对模型用，只嵌入一段）。
+// 环境变量：CLOUDFLARE_API_TOKEN（Vectorize 编辑 + D1 编辑）、CLOUDFLARE_ACCOUNT_ID。
+// 核对模型：有 scripts/probes.ndjson（build-index.py --probe）就用它，没有才用 SF_KEY 请硅基流动现算一段。
 //
 // 重复运行是安全的：向量用 upsert，同 id 覆盖；全文表没有主键，故每批先删同 id 再插。
 // 半路断了，重跑一遍即可。平时由 GitHub Actions「更新莲宝索引」来跑，见 README。
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { cjkBigrams, foldHan } from '../worker/zh.js';
 
@@ -39,7 +40,7 @@ const cosine = (a, b) => {
   return d / Math.sqrt(x * y);
 };
 
-export async function run({ mode, set, rows, vectors, env, fetch = globalThis.fetch, log = console.log,
+export async function run({ mode, set, rows, vectors, probes = [], env, fetch = globalThis.fetch, log = console.log,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const S = SETS[set];
   if (!S || !['check', 'write', 'remove'].includes(mode)) throw new Error('用法：push-index.mjs check|write|remove daan-books|ouyi');
@@ -110,21 +111,26 @@ export async function run({ mode, set, rows, vectors, env, fetch = globalThis.fe
     return { removed: ids.length };
   }
 
-  if (mode === 'check' && !env.SF_KEY) {
-    log('Cloudflare 这边都读得到。没有 SF_KEY，模型还没核对；没有改动任何线上数据。');
-    return { willAdd: ids.length - had, sim: null };
-  }
-
   // —— 模型核对：老库里的一段，用同一把钥匙重算，方向须一致。换错模型的向量混进去不报错，只是搜不准 ——
-  const ref = (await post(`${V('foyue-wenku')}/get_by_ids`, { ids: [PROBE] }))[0];
-  if (!ref) throw new Error(`foyue-wenku 里没有 ${PROBE}，无从核对模型`);
-  const er = await fetch('https://api.siliconflow.cn/v1/embeddings', {
-    method: 'POST', headers: { Authorization: `Bearer ${env.SF_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: 'BAAI/bge-m3', input: [ref.metadata.t] }),
-  });
-  if (!er.ok) throw new Error(`硅基流动 ${er.status}：${(await er.text()).slice(0, 200)}`);
-  const sim = cosine((await er.json()).data[0].embedding, ref.values);
-  log(`模型核对：与现有向量的相似度 ${sim.toFixed(4)}`);
+  let sim;
+  if (probes.length) {
+    // 自己算的：拿二十段老块逐一比，取最差的一段
+    const refs = new Map((await post(`${V('foyue-wenku')}/get_by_ids`, { ids: probes.map((p) => p.id) })).map((r) => [r.id, r]));
+    const sims = probes.filter((p) => refs.get(p.id)?.metadata.t === p.text).map((p) => cosine(p.values, refs.get(p.id).values));
+    if (sims.length < probes.length / 2) throw new Error(`核对用的 ${probes.length} 段里只有 ${sims.length} 段与现有的块同文，无从核对模型`);
+    sim = Math.min(...sims);
+    log(`模型核对：${sims.length} 段老块重算，与现有向量的相似度最低 ${sim.toFixed(4)}，平均 ${(sims.reduce((a, b) => a + b) / sims.length).toFixed(4)}`);
+  } else {
+    const ref = (await post(`${V('foyue-wenku')}/get_by_ids`, { ids: [PROBE] }))[0];
+    if (!ref) throw new Error(`foyue-wenku 里没有 ${PROBE}，无从核对模型`);
+    const er = await fetch('https://api.siliconflow.cn/v1/embeddings', {
+      method: 'POST', headers: { Authorization: `Bearer ${env.SF_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'BAAI/bge-m3', input: [ref.metadata.t] }),
+    });
+    if (!er.ok) throw new Error(`硅基流动 ${er.status}：${(await er.text()).slice(0, 200)}`);
+    sim = cosine((await er.json()).data[0].embedding, ref.values);
+    log(`模型核对：与现有向量的相似度 ${sim.toFixed(4)}`);
+  }
   if (!(sim > 0.99)) throw new Error('与现有索引用的模型对不上，停下，什么也没写');
 
   if (mode === 'check') { log(`✓ 可以写入：将新增 ${ids.length - had} 块。没有改动任何线上数据。`); return { willAdd: ids.length - had, sim }; }
@@ -177,14 +183,21 @@ export async function run({ mode, set, rows, vectors, env, fetch = globalThis.fe
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [mode, set] = process.argv.slice(2);
-  const read = (n) => {
-    const f = new URL(`./${n}.${set}.ndjson`, import.meta.url);
-    if (!existsSync(f)) { console.error(`！找不到 scripts/${n}.${set}.ndjson，先跑 build-index.py --set ${set}`); process.exit(1); }
-    return readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const file = (n) => new URL(`./${n}`, import.meta.url);
+  const lines = (n) => readFileSync(file(n), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const need = (n) => { if (!existsSync(file(n))) { console.error(`！找不到 scripts/${n}，先跑 build-index.py --set ${set}`); process.exit(1); } return lines(n); };
+  /** 向量可以分几份算（vectors.<set>.0.ndjson …），这里并起来，按全文行的次序归位 */
+  const readVectors = (rows) => {
+    const parts = readdirSync(file('.')).filter((n) => new RegExp(`^vectors\\.${set}(\\.\\d+)?\\.ndjson$`).test(n));
+    const all = parts.flatMap(lines), byId = new Map(all.map((v) => [v.id, v]));
+    if (all.length !== rows.length || rows.some((r) => !byId.has(r.cid))) { console.error(`！向量 ${all.length} 条，全文 ${rows.length} 行，对不上`); process.exit(1); }
+    return rows.map((r) => byId.get(r.cid));
   };
-  for (const k of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', ...(mode === 'write' ? ['SF_KEY'] : [])]) {
+  const probes = existsSync(file('probes.ndjson')) ? lines('probes.ndjson') : [];
+  for (const k of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', ...(mode === 'remove' || probes.length ? [] : ['SF_KEY'])]) {
     if (!process.env[k]) { console.error(`！缺少环境变量 ${k}`); process.exit(1); }
   }
-  run({ mode, set, rows: read('kb-rows'), vectors: mode === 'write' ? read('vectors') : [], env: process.env })
+  const rows = need(`kb-rows.${set}.ndjson`);
+  run({ mode, set, rows, vectors: mode === 'write' ? readVectors(rows) : [], probes, env: process.env })
     .catch((e) => { console.error(`！${e.message}`); process.exit(1); });
 }
