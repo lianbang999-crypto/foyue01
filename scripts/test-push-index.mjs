@@ -55,7 +55,7 @@ function world({ salt = 0, flaky = 0 } = {}) {
     }
     throw new Error('unexpected ' + p);
   };
-  const go = (mode, set, rows, vectors = vecsOf(rows)) => run({ mode, set, rows, vectors, fetch, log: () => {}, sleep: async () => {},
+  const go = (mode, set, rows, vectors = vecsOf(rows), probes = []) => run({ mode, set, rows, vectors, probes, fetch, log: () => {}, sleep: async () => {},
     env: { CLOUDFLARE_API_TOKEN: 'tok', CLOUDFLARE_ACCOUNT_ID: 'acc', SF_KEY: 'k' } });
   const count = (t) => db.prepare(`SELECT count(*) n, count(DISTINCT cid) d FROM ${t}`).get();
   const search = (t, term) => db.prepare(`SELECT cid, series FROM ${t} WHERE ${t} MATCH ? ORDER BY rank LIMIT 30`).all(`"${cjkBigrams(term).join(' ')}"`);
@@ -99,6 +99,18 @@ test('wrong model: stops before writing', async () => {
   const w = world({ salt: 3 });
   await assert.rejects(w.go('write', 'daan-books', BOOKS), /模型对不上/);
   assert.deepEqual(w.writes, []);
+});
+
+test('vectors computed here: 20 old chunks must all match, one bad one stops it', async () => {
+  const w = world({ salt: 3 });                          // 硅基流动那条路此时是错的：有 probes 就不该走它
+  const probes = w.old.slice(0, 20).map((o) => ({ id: o.id, text: o.t, values: fakeVec(o.t) }));
+  assert.ok((await w.go('check', 'ouyi', OUYI, [], probes)).sim > 0.999);
+  assert.deepEqual(w.writes, []);
+  await assert.rejects(w.go('write', 'ouyi', OUYI, undefined, probes.map((p, i) => (i === 7 ? { ...p, values: fakeVec(p.text, 5) } : p))), /模型对不上/);
+  await assert.rejects(w.go('write', 'ouyi', OUYI, undefined, probes.map((p) => ({ ...p, text: '改过的字' }))), /无从核对/);
+  assert.deepEqual(w.writes, []);
+  await w.go('write', 'ouyi', OUYI, undefined, probes);
+  assert.equal(w.count('chunks_ouyi').n, OUYI.length);
 });
 
 test('remove takes back only this set', async () => {
