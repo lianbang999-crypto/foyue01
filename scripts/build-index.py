@@ -43,8 +43,9 @@ ROOT = Path(__file__).resolve().parent.parent
 LIB = json.loads((ROOT / 'public/library.json').read_text('utf-8'))
 
 SET = sys.argv[sys.argv.index('--set') + 1] if '--set' in sys.argv else 'daan'
-if SET not in ('daan', 'daan-books', 'ouyi'):
-    sys.exit(f'不认得的 --set {SET}：只有 daan / daan-books / ouyi')
+if SET not in ('daan', 'daan-books', 'daan-missing', 'ouyi'):
+    sys.exit(f'不认得的 --set {SET}：只有 daan / daan-books / daan-missing / ouyi')
+MISSING = SET == 'daan-missing'   # 大安法师文库里向量库缺的那些块，名单由 find-gaps.mjs 列出
 DAAN_BOOKS = {f's{n}' for n in range(39, 46)}   # 2026-12-28 上架的七部著述
 OUYI = SET == 'ouyi'
 TAG = '' if SET == 'daan' else f'.{SET}'
@@ -174,7 +175,7 @@ for s in LIB['series']:
                  'kind': '蕅益' if OUYI else '讲记'},
             ))
 n_jiang = len(items)
-if SET == 'daan':
+if SET == 'daan' or MISSING:
     for q in LIB['qa']:
         text = (ROOT / 'public/text' / q['path']).read_text('utf-8')
         for j, chunk in enumerate(split_chunks(text)):
@@ -184,6 +185,13 @@ if SET == 'daan':
             ))
 # oy13《重治毗尼事义集要》不在 library.json 里（未公开陈列），因此也不进索引：
 # 那是比丘戒的书，莲宝答的是在家读者。要收进来，先由站主决定。
+
+if MISSING:
+    want = set(json.loads((ROOT / 'scripts/gaps.json').read_text('utf-8')))
+    items = [x for x in items if x[0] in want]
+    n_jiang = sum(not x[0].startswith('qa-') for x in items)
+    if len(items) != len(want) or not items:
+        sys.exit(f'名单 {len(want)} 块，正文里只切得出 {len(items)} 块，对不上')
 
 dupes = len(items) - len({x[0] for x in items})
 print(f'共 {len(items)} 块（讲记 {n_jiang} + 问答 {len(items) - n_jiang}）')

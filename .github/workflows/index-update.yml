@@ -4,6 +4,7 @@
 #   先选「check」：只看不写，核对钥匙、模型与数目
 #   再选「write」：真正写入。可以重复运行，不会重复收录，也不动原有的块
 #   「remove」：反悔，只撤下所选这一批
+#   daan-missing：大安法师文库里原有、向量库却缺了的块，只补缺的，已有的一概不动（不能 remove）
 #
 # 向量用公开模型 BAAI/bge-m3 在这里自己算，与硅基流动是同一个模型，不需要硅基的密钥。
 #   写入前拿 20 段老讲记重算一遍，须与现有向量几乎重合，否则停下，什么也不写。
@@ -21,9 +22,9 @@ on:
         options: [check, write, remove]
         default: check
       set:
-        description: 'daan-books 大安法师七部著述 / ouyi 蕅益大师文库'
+        description: 'daan-books 大安法师七部著述 / ouyi 蕅益大师文库 / daan-missing 补上缺的旧向量'
         type: choice
-        options: [both, daan-books, ouyi]
+        options: [both, daan-books, ouyi, daan-missing]
         default: both
 
 permissions:
@@ -33,14 +34,35 @@ concurrency:
   group: index-update
 
 jobs:
+  # 只在补缺时跑：列出向量库缺了哪些块。只看不写
+  gaps:
+    if: github.ref == 'refs/heads/main' && inputs.set == 'daan-missing' && inputs.mode != 'remove'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_INDEX_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '26421038b798983a846d930404453652'
+        run: python3 scripts/build-index.py --fts-only && node scripts/find-gaps.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vectors-gaps
+          path: scripts/gaps.json
+          retention-days: 30
+
   # 算向量。这里要装第三方库、下载模型，所以不给任何密钥；分六份同时算
   embed:
-    if: github.ref == 'refs/heads/main' && inputs.mode != 'remove'
+    needs: gaps
+    if: github.ref == 'refs/heads/main' && inputs.mode != 'remove' && !cancelled() && (needs.gaps.result == 'success' || needs.gaps.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       matrix:
-        shard: ${{ fromJSON(inputs.mode == 'write' && '[0,1,2,3,4,5]' || '[0]') }}
+        shard: ${{ fromJSON(inputs.mode == 'write' && inputs.set != 'daan-missing' && '[0,1,2,3,4,5]' || '[0]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,17 +70,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        if: inputs.set == 'daan-missing'
+        with:
+          name: vectors-gaps
+          path: scripts
       - run: pip install -q torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu && pip install -q sentence-transformers==5.1.0 transformers==4.56.1
       - name: 向量化
         env:
           MODE: ${{ inputs.mode }}
           SETS: ${{ inputs.set == 'both' && 'daan-books ouyi' || inputs.set }}
           SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ inputs.set == 'daan-missing' && 1 || 6 }}
         run: |
           set -eu
           if [ "$SHARD" = 0 ]; then python3 scripts/build-index.py --probe; fi
           if [ "$MODE" = write ]; then
-            for s in $SETS; do python3 scripts/build-index.py --set "$s" --local --shard "$SHARD/6"; done
+            for s in $SETS; do python3 scripts/build-index.py --set "$s" --local --shard "$SHARD/$SHARDS"; done
           fi
       - uses: actions/upload-artifact@v4
         with:

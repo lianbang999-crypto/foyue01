@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { run } from './push-index.mjs';
+import { findGaps } from './find-gaps.mjs';
 import { cjkBigrams, foldHan } from '../worker/zh.js';
 
 const rowsOf = (set) => readFileSync(new URL(`./kb-rows.${set}.ndjson`, import.meta.url), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -48,10 +49,10 @@ function world({ salt = 0, flaky = 0 } = {}) {
     }
     if (act === 'get_by_ids') return ok(JSON.parse(body).ids.map((i) => idx[name].get(i)).filter(Boolean));
     if (act === 'delete_by_ids') { for (const i of JSON.parse(body).ids) idx[name].delete(i); writes.push('delete ' + name); return ok({}); }
-    if (act === 'upsert') {
+    if (act === 'upsert' || act === 'insert') {
       assert.equal(init.headers['Content-Type'], 'application/x-ndjson');
-      for (const l of body.trim().split('\n')) { const v = JSON.parse(l); assert.ok(Buffer.byteLength(JSON.stringify(v.metadata)) <= 10240, v.id); idx[name].set(v.id, v); }
-      writes.push('upsert ' + name); return ok({ mutationId: 'm' });
+      for (const l of body.trim().split('\n')) { const v = JSON.parse(l); assert.ok(Buffer.byteLength(JSON.stringify(v.metadata)) <= 10240, v.id); if (act === 'upsert' || !idx[name].has(v.id)) idx[name].set(v.id, v); }
+      writes.push(act + ' ' + name); return ok({ mutationId: 'm' });
     }
     throw new Error('unexpected ' + p);
   };
@@ -59,7 +60,8 @@ function world({ salt = 0, flaky = 0 } = {}) {
     env: { CLOUDFLARE_API_TOKEN: 'tok', CLOUDFLARE_ACCOUNT_ID: 'acc', SF_KEY: 'k' } });
   const count = (t) => db.prepare(`SELECT count(*) n, count(DISTINCT cid) d FROM ${t}`).get();
   const search = (t, term) => db.prepare(`SELECT cid, series FROM ${t} WHERE ${t} MATCH ? ORDER BY rank LIMIT 30`).all(`"${cjkBigrams(term).join(' ')}"`);
-  return { go, idx, writes, count, search, old, db };
+  const gaps = (rows) => findGaps({ rows, fetch, log: () => {}, sleep: async () => {}, env: { CLOUDFLARE_API_TOKEN: 'tok', CLOUDFLARE_ACCOUNT_ID: 'acc' } });
+  return { go, gaps, idx, writes, count, search, old, db };
 }
 
 test('check writes nothing', async () => {
@@ -119,6 +121,25 @@ test('remove takes back only this set', async () => {
   await w.go('remove', 'daan-books', BOOKS);
   assert.equal(w.count('chunks_fts').n, 1200);
   assert.deepEqual([...w.idx['foyue-wenku'].keys()], w.old.map((o) => o.id));
+});
+
+test('missing old vectors: only the gaps are filled, a chunk with other words stays as it is', async () => {
+  const w = world(), lost = w.old.slice(300, 385).map((o) => o.id), V = w.idx['foyue-wenku'];
+  for (const id of lost) V.delete(id);
+  V.get('s01-01-005').metadata.t = '旧版文字';
+  V.set('s01-09-000', { id: 's01-09-000', values: fakeVec('x'), metadata: { t: 'x' } });
+  const rows = w.old.map((o) => ({ cid: o.id, text: o.t, title: '旧', series: '旧', path: 's01/01.txt', kind: '讲记' }));
+  const g = await w.gaps(rows);
+  assert.deepEqual([g.missing, g.differ, g.extra, g.noRow], [lost, ['s01-01-005'], ['s01-09-000'], []]);
+  assert.deepEqual(w.writes, []);
+  const mine = rows.filter((r) => lost.includes(r.cid)), snap = JSON.stringify([...V.values()]);
+  await w.go('write', 'daan-missing', mine);
+  assert.deepEqual(w.writes, ['insert foyue-wenku']);          // 全文表一行没动
+  assert.equal(JSON.stringify([...V.values()].slice(0, V.size - 85)), snap);
+  assert.equal(w.count('chunks_fts').n, 1200);
+  assert.equal((await w.gaps(rows)).missing.length, 0);
+  await assert.rejects(w.go('write', 'daan-missing', mine), /名单过时/);
+  await assert.rejects(w.go('remove', 'daan-missing', mine), /不能撤下/);
 });
 
 test('refuses chunks of another set, and vectors that do not match the rows', async () => {
