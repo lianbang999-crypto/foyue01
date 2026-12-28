@@ -1,0 +1,65 @@
+# 更新莲宝索引：把新书补进莲宝的向量库与全文表。只手动运行，推送代码不会触发。
+#
+# 用法：Actions → 更新莲宝索引 → Run workflow
+#   先选「check」：只看不写，核对钥匙、模型与数目
+#   再选「write」：真正写入。可以重复运行，不会重复收录，也不动原有的块
+#   「remove」：反悔，只撤下所选这一批
+#
+# 前置：Settings → Secrets and variables → Actions 里添加两个 Secret
+#   SF_KEY                  硅基流动的 API 密钥（向量化用，BAAI/bge-m3）
+#   CLOUDFLARE_INDEX_TOKEN  Cloudflare API 令牌，只给两项权限：账户 · Vectorize · 编辑，账户 · D1 · 编辑
+#                           （部署用的 CLOUDFLARE_API_TOKEN 模板里没有这两项，故另设一把，权限也最小）
+name: 更新莲宝索引
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'check 只看不写 / write 写入 / remove 撤下'
+        type: choice
+        options: [check, write, remove]
+        default: check
+      set:
+        description: 'daan-books 大安法师七部著述 / ouyi 蕅益大师文库'
+        type: choice
+        options: [both, daan-books, ouyi]
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: index-update
+
+jobs:
+  index:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 切块、向量化、写入
+        env:
+          MODE: ${{ inputs.mode }}
+          SETS: ${{ inputs.set == 'both' && 'daan-books ouyi' || inputs.set }}
+          SF_KEY: ${{ secrets.SF_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_INDEX_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '26421038b798983a846d930404453652'
+        run: |
+          set -eu
+          for s in $SETS; do
+            echo "::group::$s · $MODE"
+            if [ "$MODE" = write ]; then
+              # 先核对再花时间向量化：钥匙或模型不对，这里就停
+              python3 scripts/build-index.py --set "$s" --fts-only
+              node scripts/push-index.mjs check "$s"
+              python3 scripts/build-index.py --set "$s"
+            else
+              python3 scripts/build-index.py --set "$s" --fts-only
+            fi
+            node scripts/push-index.mjs "$MODE" "$s"
+            echo "::endgroup::"
+          done

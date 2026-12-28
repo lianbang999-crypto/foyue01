@@ -64,7 +64,14 @@
 - 自检：`GET /api/ask/health` 看各路开关与 `hybridReady`／`lexRows`。
   关键词索引没建好时问道照常能用，只是悄悄退回纯向量，**不看这里发现不了**
 - 改了检索逻辑或提示词，**务必把 `RETRIEVAL_VERSION` 加一**，否则旧缓存会遮住新逻辑
-- 重建索引（两份必须一起重灌）：
+- 补新书进索引（平时用这个，不必全量重灌）：GitHub 的 Actions →「更新莲宝索引」→ Run workflow，
+  先选 `check`（只看不写），再选 `write`。两把钥匙放在仓库的 Actions Secrets：`SF_KEY`、`CLOUDFLARE_INDEX_TOKEN`
+  （权限只要 Vectorize 编辑与 D1 编辑）。可重复运行；撤下选 `remove`。
+  演练：`node --test scripts/test-push-index.mjs`（假的 Cloudflare，真的 SQLite 全文表，不连网）
+- **蕅益大师文库另立一套索引**：向量库 `foyue-ouyi`、全文表 `chunks_ouyi`。`foyue-wenku` 不只本站在读
+  （`agent/`、蓮寶 App 都把里头的每一段当作大安法师文库），混在一起就会把蕅益大师的话说成大安法师讲的。
+  原文是繁体且多异体字，索引与查询两边都先过 [worker/zh.js](worker/zh.js) 的 `foldHan`
+- 重建大安法师文库的索引（两份必须一起重灌）：
   ```bash
   SF_KEY=sk-xxx python3 scripts/build-index.py
   npx wrangler vectorize upsert foyue-wenku --file=scripts/vectors.ndjson --batch-size 500
@@ -95,6 +102,7 @@
 worker/
   index.js            /audio/<桶别名>/<key> 六桶 R2 流式音频（Range 分段）；/api/* 各接口；其余走静态资源
   ssr.js              讲记/问答/系列的真实路径页（带正文，可索引）+ sitemap 实时生成
+  zh.js               检索用的繁→简、异体归并、二元切分（Worker 查询与 push-index.mjs 建库共用）
   css.js              把 public/css/ 下按板块分开的样式，在边缘拼成单份 /css/all.css
 public/
   js/station.js       确定性排播算法（核心，EPOCH_UTC_MS 上线后不可改）
@@ -122,6 +130,7 @@ scripts/
   build_ouyi.py       CBETA XML（固定 commit + sha256）→ public/text/oy*/ + library.json + ouyi-source.html，逐字校验
   build-ouyi-font.py  蕅益大师文库的补字切片 → public/fonts/ouyi/
   build-index.py      public/text/ → 切块 → bge-m3 向量化 → vectors.ndjson（灌入 Vectorize）
+  push-index.mjs      把一批新书补进两份索引：核对模型 → upsert → 核对数目（不动原有的块）
   build-app-assets.py public/ → 安卓 APP 的 assets（并按 worker/css.js 的 ORDER 预拼 all.css）
 app-android/          安卓离线应用（自建 WebView，详见 app-android/README.md）
 ```
