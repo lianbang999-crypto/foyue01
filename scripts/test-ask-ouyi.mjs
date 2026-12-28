@@ -12,6 +12,8 @@ import { cjkBigrams, foldHan } from '../worker/zh.js';
 const read = (set) => readFileSync(new URL(`./kb-rows.${set}.ndjson`, import.meta.url), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const OY = read('ouyi'), DA = read('daan-books');
 const byId = new Map([...OY, ...DA].map((r) => [r.cid, r]));
+const OLD = readFileSync(new URL('../public/text/s01/01.txt', import.meta.url), 'utf8').replace(/\n+/g, '\n').trim();
+byId.set('old-1', { cid: 'old-1', text: OLD.slice(300, 900), title: '第01讲', series: '无量寿经', path: 's01/01.txt', kind: '讲记' });
 const meta = (id) => { const r = byId.get(id); return { t: r.text, title: r.title, series: r.series, path: r.path, kind: r.kind }; };
 const db = new DatabaseSync(':memory:');
 for (const [t, rows, fold] of [['chunks_fts', DA, (x) => x], ['chunks_ouyi', OY, foldHan]]) {
@@ -52,9 +54,20 @@ async function ask({ q, lib, vec = [], kw = ['念佛'], path = '/api/ask', gen =
   return { status: 200, sources: ev.sources, answer: ev.delta?.text || '', done: ev.done, system, user, seen, cache };
 }
 
-test('no lib: only 大安法师文库 is read, on both doors', async () => {
+test('no lib (蓮寶 App, old pages): the seven new books and 蕅益大师 never reach it, on both doors', async () => {
   for (const path of ['/api/ask', '/api/ask/passages']) {
-    const r = await ask({ q: '念佛的方法', path, vec: ['s40-02-001'] });
+    const r = await ask({ q: '念佛的方法', path, vec: ['s40-02-001', 's41-05-001', 'old-1'] });
+    const got = r.sources || r.json.passages;
+    assert.deepEqual(got.map((s) => s.path), ['s01/01.txt']);
+    if (r.system) assert.ok(!r.system.includes('八、') && r.system.endsWith('三两句能答完的短答不必分节。'));
+    if (r.json) assert.ok(!r.json.passages[0].text.startsWith('〔'));
+  }
+});
+
+test('lib daan (the page): 大安法师文库 with the new books, nothing of 蕅益大师', async () => {
+  for (const path of ['/api/ask', '/api/ask/passages']) {
+    const r = await ask({ q: '念佛的方法', lib: 'daan', path, vec: ['s40-02-001'] });
+    assert.ok((r.sources || r.json.passages).some((s) => s.path.startsWith('s40/')));
     assert.ok(r.seen.index.every((n) => n === 'foyue-wenku') && r.seen.index.length);
     assert.ok(r.seen.sql.every((s) => !s.includes('chunks_ouyi')) && r.seen.sql.length);
     assert.ok((r.sources || r.json.passages).every((s) => !s.path.startsWith('oy')));
@@ -96,10 +109,10 @@ test('his Traditional text quoted in Simplified still verifies; a made-up quote 
 
 test('books that print an older master with 大安法师: author and note are given to the model, the card and 蓮寶 App', async () => {
   for (const [id, who] of [['s39-05-000', '辑译'], ['s41-05-001', '善导大师'], ['s42-03-001', '善导大师'], ['s43-02-001', '莲池大师']]) {
-    const r = await ask({ q: '丙问' + id, kw: ['无此词语'], vec: [id] });
+    const r = await ask({ lib: 'daan', q: '丙问' + id, kw: ['无此词语'], vec: [id] });
     assert.match(r.user.split('\n')[1], new RegExp(`〔.*${who}.*〕`), id);
     assert.match(r.sources[0].by, new RegExp(who));
-    const p = await ask({ q: '丁问' + id, kw: ['无此词语'], vec: [id], path: '/api/ask/passages' });
+    const p = await ask({ lib: 'daan', q: '丁问' + id, kw: ['无此词语'], vec: [id], path: '/api/ask/passages' });
     assert.match(p.json.passages[0].text.split('\n')[0], new RegExp(who));
   }
 });
@@ -113,9 +126,11 @@ test('nothing found and search down are said apart, and never as 大安法师', 
 
 test('same question, different library: separate cache; unknown library refused', async () => {
   const cache = new Map();
-  await ask({ q: '念佛与参禅', vec: ['s40-02-001'], cache });
+  await ask({ q: '念佛与参禅', lib: 'daan', vec: ['s40-02-001'], cache });
   const b = await ask({ q: '念佛与参禅', lib: 'oy', vec: ['oy01-01-003'], cache });
-  assert.equal(cache.size, 2);
+  const c = await ask({ q: '念佛与参禅', vec: ['old-1'], cache });
+  assert.equal(cache.size, 3);
+  assert.equal(c.sources[0].path, 's01/01.txt');
   assert.ok(b.sources[0].path.startsWith('oy'));
   assert.equal((await ask({ q: '念佛与参禅', lib: 'wenchao' })).status, 400);
 });

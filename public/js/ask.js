@@ -612,7 +612,7 @@ async function askLib(libId, q, history, signal, onSources, onDelta) {
   const res = await fetch('/api/ask', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(libId === 'daan' ? { q, history } : { q, history, lib: libId }),
+    body: JSON.stringify({ q, history, lib: libId }),
     signal,
   });
   if (!res.ok) throw new Error(await res.text() || res.status);

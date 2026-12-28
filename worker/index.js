@@ -777,8 +777,11 @@ const RETRIEVAL_VERSION = 'r5';   // r2：加相关度下限 RERANK_MIN，离题
 /* ================= 两个文库，各查各的 =================
    大安法师文库（daan，默认）与蕅益大师文库（oy）各有自己的向量库与全文表，一问只查其中一个。
    **不能合成一个库**：资料一混，模型就会把蕅益大师的话说成大安法师讲的 —— 张冠李戴，比答不出更糟。
-   不带 lib 的请求一律当 daan：蓮寶 App 的 /api/ask/passages、旧版页面都是这样来的，它们只认大安法师文库。 */
+   不带 lib 的请求当 app：蓮寶 App（/api/ask 与 /api/ask/passages）和旧版页面都是这样来的。
+   站主 12-28 定「App 先不动」：七部新著述已进同一个向量库，这里替 App 挡下来，它查到的与从前一样。
+   要让 App 也用上新书，去掉 app 的 skip 即可，App 那边不必改。 */
 const LIBS = {
+  app: { index: 'WENKU', table: 'chunks_fts', fold: toSimplified, skip: /^s(39|4[0-5])\// },
   daan: { index: 'WENKU', table: 'chunks_fts', fold: toSimplified },
   // 蕅益大师文库是繁体原刻、又多异体字：索引与查询两边都先过 foldHan（见 worker/zh.js）
   oy: { index: 'OUYI', table: 'chunks_ouyi', fold: foldHan },
@@ -1045,7 +1048,7 @@ function naiveTerms(q) {
 
 /** 一次调用同时产出「贴近讲记语体的改写检索式」与「2~5 个关键名相」。
  *  失败退回原问 + 启发式关键词，绝不阻塞问答。 */
-async function buildRetrieval(env, q, trace, region, lib = 'daan') {
+async function buildRetrieval(env, q, trace, region, lib = 'app') {
   const result = { queries: [q], terms: naiveTerms(q) };
   if (!USE_QUERY_REWRITE || !chatChain(env, region).length) return result;
   const raw = await chatOnce(env, region, 'rewrite', {
@@ -1099,8 +1102,9 @@ async function condenseQuestion(env, history, lastU, trace, region) {
 
 /** D1 关键词召回。关键词逐个切成 bigram 短语，OR 组合后 MATCH。
  *  返回与向量候选同构的 match（metadata.t 对齐向量库的字段名），供 RRF 融合。 */
-async function lexicalSearch(env, terms, trace, lib = 'daan') {
+async function lexicalSearch(env, terms, trace, lib = 'app') {
   if (!USE_HYBRID || !env.KB || !terms?.length) return [];
+  const L = LIBS[lib];
   const exprs = [];
   for (const t of terms) {
     const bg = cjkBigrams(t);
@@ -1110,10 +1114,11 @@ async function lexicalSearch(env, terms, trace, lib = 'daan') {
   const t = Date.now();
   try {
     const rs = await env.KB.prepare(
-      `SELECT cid,text,title,series,path,kind FROM ${LIBS[lib].table} WHERE ${LIBS[lib].table} MATCH ? ORDER BY rank LIMIT ?`
-    ).bind(exprs.join(' OR '), LEX_TOPK).all();
-    step(trace, 'lexical', t, `n=${(rs?.results || []).length}`);
-    return (rs?.results || []).map((row) => ({
+      `SELECT cid,text,title,series,path,kind FROM ${L.table} WHERE ${L.table} MATCH ? ORDER BY rank LIMIT ?`
+    ).bind(exprs.join(' OR '), L.skip ? LEX_TOPK * 3 : LEX_TOPK).all();
+    const rows = (rs?.results || []).filter((row) => !L.skip?.test(row.path)).slice(0, LEX_TOPK);
+    step(trace, 'lexical', t, `n=${rows.length}`);
+    return rows.map((row) => ({
       id: row.cid,
       metadata: {
         t: row.text || '', title: row.title || '', series: row.series || '',
@@ -1131,7 +1136,8 @@ async function lexicalSearch(env, terms, trace, lib = 'daan') {
  *  **这一路坏了返回 null，不返回 []**：[] 是「查了、确实没有」，null 是「没查成」。
  *  两者混为一谈，下面的护栏就会把检索故障说成「文库里没有」。
  *  单条检索式查不到不要紧（别的还在），全都查不到才算这一路坏了。 */
-async function vectorSearch(env, queries, trace, lib = 'daan') {
+async function vectorSearch(env, queries, trace, lib = 'app') {
+  const L = LIBS[lib];
   let vecs;
   const t = Date.now();
   try {
@@ -1149,8 +1155,8 @@ async function vectorSearch(env, queries, trace, lib = 'daan') {
   let vecFailed = 0;
   const tv = Date.now();
   const pools = await Promise.all(vecs.map((v) =>
-    env[LIBS[lib].index].query(v, { topK: VEC_TOPK, returnValues: false, returnMetadata: 'all' })
-      .then((r) => (r.matches || []).filter((m) => m.metadata?.t))
+    env[L.index].query(v, { topK: L.skip ? 50 : VEC_TOPK, returnValues: false, returnMetadata: 'all' })   // 50 是带附注时的上限
+      .then((r) => (r.matches || []).filter((m) => m.metadata?.t && !L.skip?.test(m.metadata.path || '')).slice(0, VEC_TOPK))
       .catch(async (e) => { vecFailed++; await warnUpstream('vectorize', null, e); return []; })));
   step(trace, 'vectorize', tv, `${vecs.length - vecFailed}/${vecs.length}`);
   if (vecFailed === vecs.length) return null;
@@ -1204,7 +1210,7 @@ function dedupeMatches(matches) {
 }
 
 /** 交叉编码器重排：只改顺序，不丢段。失败保持原序。 */
-async function rerankMatches(env, query, matches, trace, lib = 'daan') {
+async function rerankMatches(env, query, matches, trace, lib = 'app') {
   if (!USE_RERANK || !env.SILICONFLOW_API_KEY || matches.length <= 1) return matches;
   const pool = matches.slice(0, RERANK_POOL);
   const t = Date.now();
@@ -1243,7 +1249,7 @@ async function rerankMatches(env, query, matches, trace, lib = 'daan') {
 }
 
 /** 取回每一段所在的父段落。同一篇只取一次；取不到就退回小块本身。 */
-async function expandParents(env, origin, matches, lib = 'daan') {
+async function expandParents(env, origin, matches, lib = 'app') {
   const byPath = new Map();
   const paths = [...new Set(matches.map((m) => m.metadata?.path).filter(Boolean))];
   await Promise.all(paths.map(async (p) => {
@@ -1401,7 +1407,7 @@ async function readAskBody(request) {
   try {
     const body = await request.json();
     q = String(body.q || '').trim().slice(0, 300);
-    lib = String(body.lib || 'daan');
+    lib = String(body.lib || 'app');
     history = Array.isArray(body.history) ? body.history.slice(-6) : [];
   } catch { return { bad: 'Bad Request' }; }
   if (q.length < 2) return { bad: '问题太短' };
@@ -1436,7 +1442,7 @@ function sourceOf(m, i) {
  *  返回 { matches, ctxTexts, topScore, lexicalOnly, retrievalErrored }：
  *    retrievalErrored —— 检索坏了，只能说「暂时不可用」；
  *    否则 matches 为空就是「文库里确实没有」，不空时 ctxTexts[i] 是第 i 段的父段落（喂给模型的那一段）。 */
-async function retrievePassages(env, origin, retrievalQ, trace, region, lib = 'daan') {
+async function retrievePassages(env, origin, retrievalQ, trace, region, lib = 'app') {
   retrievalQ = LIBS[lib].fold(retrievalQ);   // 索引都是简体：检索式、关键词、重排都用简体（见 toSimplified）
   /* ── 两路召回 → 融合 → 去重 → 重排 ──
      向量那一路靠硅基流动的嵌入，上游一忙就整路失败；关键词那一路只靠本站 D1，那一刻往往好好的。
@@ -1520,7 +1526,7 @@ async function serveAsk(request, env, url, ctx) {
      追问的答案依赖上下文，同一句话在不同对话里该答得不一样，缓存了就串味。
      首轮才是热门重复问题的所在，收益也都在这儿。 */
   const cacheable = !hist.length;
-  const ckey = cacheable ? await askCacheKey(retrievalQ, lib === 'daan' ? 'ask' : `ask-${lib}`) : null;
+  const ckey = cacheable ? await askCacheKey(retrievalQ, lib === 'app' ? 'ask' : `ask-${lib}`) : null;
   if (ckey) {
     const hit = await caches.default.match(ckey);
     if (hit) return hit;
@@ -1561,11 +1567,14 @@ async function serveAsk(request, env, url, ctx) {
       `六、用平实庄重的白话回答，不堆砌辞藻，不写「根据资料」「综上所述」之类套话，控制在约 ${ANSWER_CHARS} 字以内；\n` +
       // 前端按语录式呈现，小标题渲染成节名、「1. 」渲染成要点 —— 上了年纪的读者靠这些扫读。
       // 「短答不必分节」这一句不能省：没有它，模型会给三句话的答案也硬套两个标题。
-      '七、便于扫读：开头一两句总说要旨；篇幅较长时按义理分节，每节冠以「## 」起头的小标题（四到八字，两到四节），节内要点可用「1. 」「2. 」列出；三两句能答完的短答不必分节；\n' +
+      '七、便于扫读：开头一两句总说要旨；篇幅较长时按义理分节，每节冠以「## 」起头的小标题（四到八字，两到四节），节内要点可用「1. 」「2. 」列出；三两句能答完的短答不必分节' +
       // 谁说的话归谁。这一条错了，等于替大德立言
       (lib === 'oy'
-        ? '八、分清是谁的话：标〔所注经论原文〕的是佛经或古德论典，不是蕅益大师的话，引用时说「经云」或「论云」；其余是蕅益大师所写，序跋、附记里另有署名的归署名者。这里没有大安法师、印光大师的开示，绝不可说成他们讲的；\n九、引原文照资料的字形抄录，随后用白话说明；涉及戒律开遮，提醒读者请教善知识。'
-        : '八、分清是谁的话：书名后〔〕里注明了著者与原文出处的，以所注为准；其中佛经与善导大师、莲池大师等祖师的原文，要说明是经文或某大师的话，不可说成大安法师讲的。') },
+        ? '；\n八、分清是谁的话：标〔所注经论原文〕的是佛经或古德论典，不是蕅益大师的话，引用时说「经云」或「论云」；其余是蕅益大师所写，序跋、附记里另有署名的归署名者。这里没有大安法师、印光大师的开示，绝不可说成他们讲的；\n九、引原文照资料的字形抄录，随后用白话说明；涉及戒律开遮，提醒读者请教善知识。'
+        // 资料里有带著者标注的书才加这一条；没有就与从前一字不差
+        : matches.some(bookNote)
+          ? '；\n八、分清是谁的话：书名后〔〕里注明了著者与原文出处的，以所注为准；其中佛经与善导大师、莲池大师等祖师的原文，要说明是经文或某大师的话，不可说成大安法师讲的。'
+          : '。') },
     ...hist,
     { role: 'user', content: `【资料】\n${context}\n\n【问题】${q}` },
   ];
@@ -1662,7 +1671,8 @@ async function serveAsk(request, env, url, ctx) {
 /* 只检索、不生成。POST /api/ask/passages {q, history?}
    给 lotus 的莲宝用：它读大安法师的原文，自己作答，不必等这边写一篇再被它改写一遍
    （实测一问 17–24 秒，其中 10–18 秒花在这边写答案上）。问法页仍走 /api/ask，不受影响。
-   body 可带 lib:'oy' 改查蕅益大师文库；不带就是大安法师文库，绝不会混进别人的文字。
+   body 可带 lib:'oy' 改查蕅益大师文库，lib:'daan' 是大安法师文库连同七部新著述；
+   不带就是大安法师文库原有的讲记与问答（见 LIBS 的 app）。
    检索与 /api/ask 同一段（retrievePassages），两道门的护栏一样：
 
      200 {status:'ok',   lexicalOnly, topScore, passages:[{n,title,series,path,kind,x,text}]}
@@ -1692,7 +1702,7 @@ async function servePassages(request, env, url, ctx) {
 
   // 只缓存首轮：追问的检索式依赖上下文。键与答案缓存分开（kind）。
   // 段落与字形无关（都是简体原文），故按简体问题作键：同一问繁简两种写法共用一份
-  const ckey = hist.length ? null : await askCacheKey(LIBS[lib].fold(q), lib === 'daan' ? 'passages' : `passages-${lib}`);
+  const ckey = hist.length ? null : await askCacheKey(LIBS[lib].fold(q), lib === 'app' ? 'passages' : `passages-${lib}`);
   if (ckey) {
     const hit = await caches.default.match(ckey);
     if (hit) {
