@@ -4,7 +4,7 @@
 import { SSR_PATH, serveSSR, serveSitemap, serveLlms } from './ssr.js';
 import { serveCss } from './css.js';
 import { serveLian, serveSync, serveGongxiu } from './lian.js';
-import { T2S_FROM, T2S_TO } from '../public/js/zh-t.js';
+import { toSimplified, cjkBigrams } from './zh.js';
 
 const BUCKETS = {
   daan: 'AUDIO_DAAN',           // 大安法师讲经
@@ -989,39 +989,6 @@ async function warnUpstream(step, res, err) {
       console.warn(`[ask] ${step} failed: ${name} ${String((err && err.message) || err || '').slice(0, 200)}`);
     }
   } catch { /* 记日志本身不能把问答弄坏 */ }
-}
-
-/* 检索一律用简体。文库正文全是简体（2026-12-13 抽查 200 篇，繁体专用字一个没有），
-   D1 关键词索引按字切二元：繁体问「臨終」「帶業」「淨土」，在简体索引里一个也对不上，
-   向量那一路坏了时关键词那一路就是空的。繁→简几乎都是多对一，逐字转不会转错意思
-   （难的是简→繁那头：发→發/髮），所以用 zh-t.js 那张逐字表就够了，与网站的繁体显示同一张表。
-   只转检索用的那句与关键词；喂给模型的问题、答给人的话，仍是用户的原话与原字形。 */
-let T2S = null;
-function toSimplified(s) {
-  if (!T2S) {
-    T2S = new Map();
-    const from = [...T2S_FROM], to = [...T2S_TO];
-    from.forEach((c, i) => T2S.set(c, to[i]));
-  }
-  let out = '';
-  for (const ch of String(s || '')) out += T2S.get(ch) || ch;
-  return out;
-}
-
-/** 中文切重叠二元，英数整词保留，单字兜底。
- *  **必须与 scripts/build-index.py 的 cjk_bigrams 逐字对应** —— 建库怎么切，查询就得怎么切；
- *  两边错一点点就整路召不回，而且不报错、只是「搜不到」，是最难查的那种。 */
-function cjkBigrams(s) {
-  const out = [];
-  const tokens = String(s || '').replace(/[^\p{Script=Han}\p{L}\p{N}]+/gu, ' ').trim().split(/\s+/);
-  for (const tk of tokens) {
-    if (!tk) continue;
-    if (!/\p{Script=Han}/u.test(tk)) { out.push(tk.toLowerCase()); continue; }
-    const chars = [...tk];
-    if (chars.length === 1) { out.push(chars[0]); continue; }
-    for (let i = 0; i < chars.length - 1; i++) out.push(chars[i] + chars[i + 1]);
-  }
-  return out;
 }
 
 /* 不靠大模型的关键词兜底：去掉疑问词与虚词，留下 2 字以上的片段。
