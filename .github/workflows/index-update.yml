@@ -8,7 +8,7 @@
 # 前置：Settings → Secrets and variables → Actions 里添加两个 Secret
 #   SF_KEY                  硅基流动的 API 密钥（向量化用，BAAI/bge-m3）
 #   CLOUDFLARE_INDEX_TOKEN  Cloudflare API 令牌，只给两项权限：账户 · Vectorize · 编辑，账户 · D1 · 编辑
-#                           （部署用的 CLOUDFLARE_API_TOKEN 模板里没有这两项，故另设一把，权限也最小）
+#                           没有这一把就用部署的 CLOUDFLARE_API_TOKEN，它若没有这两项权限，check 会照实报错
 name: 更新莲宝索引
 
 on:
@@ -46,7 +46,7 @@ jobs:
           MODE: ${{ inputs.mode }}
           SETS: ${{ inputs.set == 'both' && 'daan-books ouyi' || inputs.set }}
           SF_KEY: ${{ secrets.SF_KEY }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_INDEX_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_INDEX_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: '26421038b798983a846d930404453652'
         run: |
           set -eu

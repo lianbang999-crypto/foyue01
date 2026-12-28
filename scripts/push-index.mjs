@@ -110,6 +110,11 @@ export async function run({ mode, set, rows, vectors, env, fetch = globalThis.fe
     return { removed: ids.length };
   }
 
+  if (mode === 'check' && !env.SF_KEY) {
+    log('Cloudflare 这边都读得到。没有 SF_KEY，模型还没核对；没有改动任何线上数据。');
+    return { willAdd: ids.length - had, sim: null };
+  }
+
   // —— 模型核对：老库里的一段，用同一把钥匙重算，方向须一致。换错模型的向量混进去不报错，只是搜不准 ——
   const ref = (await post(`${V('foyue-wenku')}/get_by_ids`, { ids: [PROBE] }))[0];
   if (!ref) throw new Error(`foyue-wenku 里没有 ${PROBE}，无从核对模型`);
@@ -177,7 +182,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (!existsSync(f)) { console.error(`！找不到 scripts/${n}.${set}.ndjson，先跑 build-index.py --set ${set}`); process.exit(1); }
     return readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   };
-  for (const k of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', ...(mode === 'remove' ? [] : ['SF_KEY'])]) {
+  for (const k of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', ...(mode === 'write' ? ['SF_KEY'] : [])]) {
     if (!process.env[k]) { console.error(`！缺少环境变量 ${k}`); process.exit(1); }
   }
   run({ mode, set, rows: read('kb-rows'), vectors: mode === 'write' ? read('vectors') : [], env: process.env })
