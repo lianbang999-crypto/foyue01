@@ -1289,8 +1289,9 @@ async function expandParents(env, origin, matches, lib = 'daan') {
  *  比的是「模型真正看到的父段落」，不是小块 —— 否则模型引了父段落里的话会被误判为编造。 */
 function normForMatch(s) {
   // 〔…〕是喂资料时我们自己加的标注，不是原文
+  // 星号是模型给引文加粗用的，也不是原文
   // 字形也归一：蕅益大师文库是繁体，模型有时用简体抄，字形不同不算引错
-  return foldHan(String(s || '').replace(/〔[^〕]*〕/g, '')).replace(/[\s，。、；：！？「」『』“”"'‘’（）()【】\[\]·—\-…\n]/g, '');
+  return foldHan(String(s || '').replace(/〔[^〕]*〕/g, '')).replace(/[\s，。、；：！？「」『』“”"'‘’（）()【】\[\]·—\-…*\n]/g, '');
 }
 function validateCitations(reply, ctxTexts) {
   const text = String(reply || '');

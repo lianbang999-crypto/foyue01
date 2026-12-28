@@ -337,11 +337,12 @@ function inline(h, sources, cited) {
     作答中在末尾补一道朱砂笔锋。 */
 function renderText(text, sources, streaming) {
   const cited = new Set();
-  const lines = text.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+  // 模型有时把小标题又加粗，写成「**## 标题**」：去掉外面那层，才认得出是标题
+  const lines = text.split(/\n+/).map((x) => x.trim().replace(/^\*\*\s*(#{1,4}\s.*?)\s*(?:\*\*)?$/, '$1')).filter(Boolean);
   let out = '', list = null;
   const flush = () => { if (list) { out += `</${list}>`; list = null; } };
   for (const ln of lines) {
-    const li = ln.match(/^(?:[-•*]|\d{1,2}[.、)]|[（(]\d{1,2}[）)])\s*(.+)$/);
+    const li = ln.match(/^(?:[-•]|\*(?!\*)|\d{1,2}[.、)]|[（(]\d{1,2}[）)])\s*(.+)$/);
     const hd = ln.match(/^#{1,4}\s*(.+?)\s*#*$/);
     if (li) {
       const kind = /^[-•*]/.test(ln) ? 'ul' : 'ol';

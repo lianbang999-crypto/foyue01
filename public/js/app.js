@@ -2085,7 +2085,8 @@ function ttsQueue() {
       out.push({ el, text: rest.slice(0, at) });
       rest = rest.slice(at);
     }
-    if (rest) out.push({ el, text: rest });
+    // 朗读接口不收单字（如篇名「序」），补一个句号
+    if (rest) out.push({ el, text: rest.length < 2 ? rest + '。' : rest });
   }
   return out;
 }
