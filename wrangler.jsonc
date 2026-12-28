@@ -16,7 +16,8 @@
     { "binding": "AUDIO_DUSONG", "bucket_name": "jingdiandusong" }
   ],
   "vectorize": [
-    { "binding": "WENKU", "index_name": "foyue-wenku" }
+    { "binding": "WENKU", "index_name": "foyue-wenku" },   // 大安法师文库
+    { "binding": "OUYI", "index_name": "foyue-ouyi" }      // 蕅益大师文库：另立一库，免得张冠李戴
   ],
   // AI：Workers AI，问道海外用户的对话类上游（追问改写、检索式改写、生成），见 worker 的 CHAINS。
   //     只管对话；嵌入仍是硅基流动的 bge-m3（Workers AI 的 bge-m3 试过不行，12-13）

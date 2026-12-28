@@ -1,5 +1,6 @@
 // 莲宝（原「问法」「问道」，2026-12 改名）：文库 RAG 问答（检索 → 流式作答 → 引用跳原文）。
-// 依据三选一（A3）：大安法师文库（本站 /api/ask）/ 印光法师文钞（文钞站的问答服务）/ 两者都看。
+// 依据四选一（A3）：大安法师文库、蕅益大师文库（本站 /api/ask，后者带 lib:'oy'）/ 印光法师文钞（文钞站的问答服务）/
+// 大安与文钞都看。一答只依一位大德的文字，「都看」也是分节各答各的 —— 谁的话归谁，不可混。
 //
 // 2026-09 重做为独占整屏的请益堂：语录式「问／答」、出处卡、往问（本机近 30 段）。
 // 对话状态（往问各段与在途请求）只此一处用得着，故随模块一起走；
@@ -11,6 +12,7 @@ import { makeQuotePoster, openPoster, trimQuote } from './poster.js';
 import { bjParts } from './station.js';
 import { announce } from './a11y.js';
 import { askWenchao } from './wenchao.js';
+import { isOy } from './oytext.js';
 
 /* ================= 状态 ================= */
 const LS_KEY = 'fy.chats';
@@ -46,8 +48,17 @@ const STARTERS = [
   ['入门', '初学净土，应如何下手？'],
 ];
 
+// 依据选了蕅益大师文库时换这一组
+const STARTERS_OY = [
+  ['净土', '《阿弥陀经要解》怎样讲信愿行？'],
+  ['持名', '什么是事持，什么是理持？'],
+  ['教观', '藏、通、别、圆四教怎样分别？'],
+  ['戒律', '《梵网经》十重戒是哪十条？'],
+  ['修心', '蕅益大师怎样讲现前一念心？'],
+];
+
 /* ================= 依据（A3） ================= */
-const BASES = { daan: '大安法师文库', wc: '印光法师文钞', both: '两者都看' };
+const BASES = { daan: '大安法师文库', wc: '印光法师文钞', oy: '蕅益大师文库', both: '大安与文钞都看' };
 export function askBasis() { const b = localStorage.getItem('fy.askBasis'); return BASES[b] ? b : 'daan'; }
 export function setAskBasis(b) {
   if (!BASES[b]) return;
@@ -62,11 +73,11 @@ export function syncBasisUI() {
   });
   // 页首副题只写依据的名字（篇数在正文首段里已有，窄屏写全会被截成「…」）
   const note = $('#askBasisNote');
-  if (note) note.textContent = b === 'daan' ? '依大安法师文库' : b === 'wc' ? '依印光法师文钞' : '依文库与文钞';
+  if (note) note.textContent = b === 'both' ? '依文库与文钞' : `依${BASES[b]}`;
   // 手机上依据收成一个小钮：钮上写短名，读屏写全名
   const sel = $('#askBasisBtn');
   if (sel) {
-    $('#askBasisShort').textContent = b === 'daan' ? '大安' : b === 'wc' ? '文钞' : '都看';
+    $('#askBasisShort').textContent = { daan: '大安', wc: '文钞', oy: '蕅益', both: '都看' }[b];
     sel.setAttribute('aria-label', `选择依据：${BASES[b]}`);
   }
 }
@@ -242,7 +253,7 @@ if (window.visualViewport) {
 
 // 文库规模由调用方给出：问法模块不持有目录数据，免得和 app.js 各存一份
 /** 莲宝查得到的篇数：只算已进检索索引的讲记与问答，免得说大了 */
-const corpusSize = (l) => l.series.reduce((n, s) => n + (s.lib || s.noAsk ? 0 : s.count), 0) + l.qaCount;
+const corpusSize = (l) => l.series.reduce((n, s) => n + (s.lib ? 0 : s.count), 0) + l.qaCount;
 
 export function buildWenda(library) {
   lib = library;
@@ -275,11 +286,13 @@ function todayQuestion() {
 
 function emptyHtml() {
   const n = lib ? corpusSize(lib) : 0;
-  const today = todayQuestion();
+  const oy = askBasis() === 'oy';
+  const oyN = lib ? lib.series.filter(isOy).length : 0;
+  const today = oy ? null : todayQuestion();   // 今日一问取自大安法师的《学佛问答》，不拿去问蕅益大师文库
   const recent = listed().filter((t) => t !== cur).slice(0, 3);
   return `<div class="ask-empty">
     <p class="ask-eyebrow">问莲宝</p>
-    <p class="ask-lead">问净土修学之事。莲宝依${askBasis() === 'wc' ? '印光法师文钞' : askBasis() === 'both' ? `大安法师${n ? ` <b>${n}</b> 篇` : ''}讲记与印光法师文钞` : `大安法师${n ? ` <b>${n}</b> 篇` : ''}讲记与问答`}作答，每句注明出处，点编号可看原文。</p>
+    <p class="ask-lead">问净土修学之事。莲宝依${oy ? `蕅益大师${oyN ? ` <b>${oyN}</b> 部` : ''}著述` : askBasis() === 'wc' ? '印光法师文钞' : askBasis() === 'both' ? `大安法师${n ? ` <b>${n}</b> 篇` : ''}讲记与印光法师文钞` : `大安法师${n ? ` <b>${n}</b> 篇` : ''}讲记与问答`}作答，每句注明出处，点编号可看原文。</p>
     ${today ? `<section class="ask-today">
       <p class="ask-eyebrow">今日一问 · ${cnDate(Date.now())}</p>
       <button class="today-q" data-q="${esc(today.title)}"><span>${esc(today.title)}</span><em>问此题 ›</em></button>
@@ -287,7 +300,7 @@ function emptyHtml() {
     </section>` : ''}
     <section class="ask-group">
       <p class="ask-eyebrow">常问</p>
-      ${STARTERS.map(([t, q]) => `<button class="ask-starter" data-q="${esc(q)}"><i>${t}</i><span>${esc(q)}</span></button>`).join('')}
+      ${(oy ? STARTERS_OY : STARTERS).map(([t, q]) => `<button class="ask-starter" data-q="${esc(q)}"><i>${t}</i><span>${esc(q)}</span></button>`).join('')}
     </section>
     ${recent.length ? `<section class="ask-group">
       <p class="ask-eyebrow">往问</p>
@@ -297,12 +310,21 @@ function emptyHtml() {
   </div>`;
 }
 
-// 引用按钮统一带出处数据（s=系列 t=篇名 x=摘录 n=编号），点击弹出处预览不打断对话
+const oySrc = (s) => /^oy\d+\//.test(s.path || '');
+/** 出处上写明著者：一书几人执笔的（善导大师疏、大安法师讲），或整个文库是另一位大师的 */
+const byOf = (s) => (oySrc(s) ? '蕅益大師' : s.by || '');
+
+// 引用按钮统一带出处数据（s=系列 t=篇名 b=著者 x=摘录 a=定位句 n=编号），点击弹出处预览不打断对话
 const citeData = (s) =>
-  `data-path="${esc(s.path)}" data-n="${s.n}" data-s="${esc(s.series)}" data-t="${esc(s.title)}" data-x="${esc(s.x || '')}"`;
+  `${oySrc(s) ? 'data-raw ' : ''}data-b="${esc(byOf(s))}" data-a="${esc(s.a || '')}" data-path="${esc(s.path)}" data-n="${s.n}" data-s="${esc(s.series)}" data-t="${esc(s.title)}" data-x="${esc(s.x || '')}"`;
+
+// 答里抄录的繁体原文：选了繁体界面时别再过一遍字表，否则「經云」会变成「經雲」。只看有没有常见的繁体专用字
+const TRAD_RE = /[無說經義為於觀眾應與釋證實則總滅覺禪淨業寶體論種聞見處讀從時來過個們這對發願戒歸總緣諸學頓漸圓藏別]/;
+const rawQuotes = (h) => h.replace(/「[^「」]{4,}」|“[^“”]{4,}”/g, (q) => (TRAD_RE.test(q) ? `<span data-raw>${q}</span>` : q));
 
 function inline(h, sources, cited) {
   h = h.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');   // 最简 Markdown：加粗
+  if (sources.some(oySrc)) h = rawQuotes(h);
   return h.replace(/\[(\d{1,2})\]/g, (_, n) => {                // [n] → 出处引用角标
     const s = sources[Number(n) - 1];
     if (!s) return `[${n}]`;
@@ -336,7 +358,7 @@ function renderText(text, sources, streaming) {
 function srcCard(s) {
   return `<button class="src" ${citeData(s)}>
     <span class="src-n">${s.n}</span>
-    <span class="src-t"><i>《${esc(s.series)}》</i>${esc(srcTitle(s))}</span>
+    <span class="src-t"><i>《${esc(s.series)}》</i>${esc(srcTitle(s))}${byOf(s) ? ` <small>${esc(byOf(s))}</small>` : ''}</span>
     ${s.x ? `<span class="src-x">${esc(s.x)}</span>` : ''}</button>`;
 }
 
@@ -536,12 +558,12 @@ export async function sendQuestion(q) {
       body.innerHTML = renderText(answer, sources, true).html;
       if (stick) stickToBottom();
     };
-    if (basis === 'daan' || basis === 'both') {
+    if (basis !== 'wc') {
       if (basis === 'both') answer = '## 大安法师讲记\n';
-      verify = await askDaan(q, history, askCtrl.signal, (l) => onSources(l), onDelta);
+      verify = await askLib(basis === 'oy' ? 'oy' : 'daan', q, history, askCtrl.signal, (l) => onSources(l), onDelta);
     }
     if (basis === 'wc' || basis === 'both') {
-      // 两者都看：文钞的编号接在讲记之后，角标不撞号
+      // 大安与文钞都看：文钞的编号接在讲记之后，角标不撞号
       const offset = sources.length;
       if (basis === 'both') onDelta('\n## 印光法师文钞\n');
       let wcAns = '';
@@ -585,12 +607,12 @@ export async function sendQuestion(q) {
     : '作答完毕。' + body.textContent.trim().slice(0, 200));
 }
 
-/** 大安法师文库：本站 /api/ask（SSE：sources / delta / done） */
-async function askDaan(q, history, signal, onSources, onDelta) {
+/** 大安法师文库（daan）或蕅益大师文库（oy）：本站 /api/ask（SSE：sources / delta / done） */
+async function askLib(libId, q, history, signal, onSources, onDelta) {
   const res = await fetch('/api/ask', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ q, history }),
+    body: JSON.stringify(libId === 'daan' ? { q, history } : { q, history, lib: libId }),
     signal,
   });
   if (!res.ok) throw new Error(await res.text() || res.status);
@@ -689,7 +711,8 @@ function showCiteTip(btn) {
   if (!d.x && !d.t) return;
   citeTip = document.createElement('div');
   citeTip.className = 'cite-tip';
-  citeTip.innerHTML = `<b>《${esc(d.s || '')}》${esc(d.t || '')}</b>`
+  citeTip.toggleAttribute('data-raw', btn.hasAttribute('data-raw'));
+  citeTip.innerHTML = `<b>《${esc(d.s || '')}》${esc(d.t || '')}${d.b ? ` · ${esc(d.b)}` : ''}</b>`
     + (d.x ? `<span>${esc(d.x)}…</span>` : '');
   document.body.appendChild(citeTip);
   // 贴着角标放，越出视口就往回收 —— 靠右的角标不该把卡片顶出屏幕。
@@ -806,8 +829,9 @@ export function pruneRt() {
 export function shareAnswer(q, a, sources) {
   const seriesList = [...new Set((sources || []).map((s) => s.series).filter(Boolean))].slice(0, 2);
   const onlyWc = (sources || []).length && sources.every((s) => s.kind === 'wc');
+  const onlyOy = (sources || []).length && sources.every(oySrc);
   const srcLine = seriesList.length
-    ? `—— 依《${seriesList.join('》《')}》${onlyWc ? '' : '讲记开示'}`
+    ? `—— 依《${seriesList.join('》《')}》${onlyOy ? ' · 蕅益大师' : onlyWc ? '' : '讲记开示'}`
     : '—— 依佛乐文库讲记开示';
   openPoster(makeQuotePoster, {
     T: trans(),

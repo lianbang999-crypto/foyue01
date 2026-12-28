@@ -19,7 +19,7 @@
   引文链接写 `/read/oyNN/<章>?q=<引文>`，打开后滚到含这段引文的段落。版式见 `js/oytext.js`（网页与 Worker 共用）
 - **讲记 ⇄ 音频**：`js/pairs.js` 25 组对照（字数 ÷ 录音分钟 150–205 字/分逐集核对），
   讲记页「听本讲」、播放器「看文稿」
-- **莲宝**（原「问法」「问道」）：依据三选一 —— 大安法师文库走本站 `/api/ask`；
+- **莲宝**（原「问法」「问道」）：依据四选一 —— 大安法师文库与蕅益大师文库走本站 `/api/ask`（后者带 `lib:'oy'`）；
   印光法师文钞走文钞站的 `https://wenchao.foyue.org/api/ai`（需文钞 Worker 的跨域白名单放行 `https://foyue.org`）
 - **长辈友好**：全站字号三档（默认「大」）、可点处 ≥48px、播放器语速 0.8–1.5×、时间显示「北京 + 当地」
 
@@ -61,7 +61,7 @@
 - 全链路硅基流动 API，Key 存 Worker Secret（`SILICONFLOW_API_KEY`），前端零接触
 - 限流：每 IP 每分钟 8 问；首轮问答的结果经 `caches.default` 缓存 7 天
   （追问不缓存 —— 同一句话在不同上下文里该答得不一样）
-- 自检：`GET /api/ask/health` 看各路开关与 `hybridReady`／`lexRows`。
+- 自检：`GET /api/ask/health` 看各路开关与 `hybridReady`／`lexRows`，蕅益大师文库看 `ouyiReady`。
   关键词索引没建好时问道照常能用，只是悄悄退回纯向量，**不看这里发现不了**
 - 改了检索逻辑或提示词，**务必把 `RETRIEVAL_VERSION` 加一**，否则旧缓存会遮住新逻辑
 - 补新书进索引（平时用这个，不必全量重灌）：GitHub 的 Actions →「更新莲宝索引」→ Run workflow，
@@ -77,7 +77,8 @@
   npx wrangler vectorize upsert foyue-wenku --file=scripts/vectors.ndjson --batch-size 500
   ADMIN_TOKEN=xxx python3 scripts/push-kb.py --reset
   ```
-- 评测（改检索参数后必跑，与上次对比升降）：`python3 scripts/eval-ask.py`
+- 两个文库各归各的测试：`node --test scripts/test-ask-ouyi.mjs`（真的正文与全文表，不连网）
+- 评测（改检索参数后必跑，与上次对比升降）：`python3 scripts/eval-ask.py`，蕅益大师文库加 `--lib oy`
   统计召回率／引用率／误拒率／忠实率／直引逐字命中率，并给出在题与离题的分水岭
 - 换生成模型：改 wrangler.jsonc 的 `SF_CHAT_MODEL`
 - 页面（2026-09 重做，[public/js/ask.js](public/js/ask.js) / [public/css/ask.css](public/css/ask.css)）：
@@ -199,9 +200,10 @@ python3 scripts/build-app-assets.py  # 打安卓包前必跑：同步内容进 A
 - 旧站（Cloudflare Pages 的 foyue.org）整体归档不迁移；域名切换到本 Worker 需用户确认后操作
 - 域名切到本站后，首次访问会自动把旧站念佛计数（localStorage `foyue_store.counter`）累加并入 `fy.nj`（见 app.js `importOldStore`，凭 `fy.njOldImport` 标记只执行一次）
 - 尚未收入文库：《佛说无量寿经》讲记42讲完整版.docx、淨土宗教程（2018.1.16校）.doc（整本书需按讲拆分，待做）
-- 大安法师著述七种（s39–s45）在 `library.json` 里带 `by`（署名）、`heads`（小标题段序，阅读器据此排版）与 `noAsk`
-  （莲宝的检索索引还没收）。按「重建索引」那几步重灌之后，把 build_daan_books.py 里的 `noAsk` 去掉再跑一遍
-- 蕅益大师文库不进莲宝的检索索引（build-index.py 会跳过），否则会被当成大安法师讲记作答。
+- 大安法师著述七种（s39–s45）在 `library.json` 里带 `by`（署名）与 `heads`（小标题段序，阅读器据此排版）。
+  其中 s39、s41–s43 是「古德原文 + 法师讲解」合刊：莲宝喂资料时照 worker/index.js 的 `BOOK_NOTES` 注明哪些不是法师的话，新收这类书要记得加一条
+- 蕅益大师文库在莲宝里是单独一项「依据」（`/api/ask` 带 `lib:'oy'`），索引也另立（见「问道」一节）；不带 `lib` 的请求只查大安法师文库。
+  《重治毗尼事义集要》（oy13）未公开陈列，也不进索引，莲宝不会引用它。
   正文外层带 `data-raw`，简繁转换遇到就绕开；新加的界面若显示它的正文或书名，也要带上
 - CBETA 文本仅限非营利使用：站上若要接广告或付费功能，蕅益大师文库须先另行评估
 - 样式改动请动 `public/css/` 下的板块文件，不要另建 `style.css`；新增文件须同时加进 `worker/css.js` 的 `ORDER`，否则不会下发

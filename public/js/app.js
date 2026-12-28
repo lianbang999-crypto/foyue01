@@ -1793,7 +1793,7 @@ async function renderReader(title, path, subtitle, html = null) {
   const prog = readProg(path);
   const hlT = pendingHlTarget && pendingHlTarget.path === path ? pendingHlTarget : null;
   pendingHlTarget = null;
-  const at = oyQuote && reader.oy ? oyFind([...body.children].map((x) => x.textContent), oyQuote) : -1;
+  const at = oyQuote ? oyFind([...body.children].map((x) => x.textContent), oyQuote) : -1;
   oyQuote = '';
   setTimeout(() => {
     const kids = body.children;
@@ -4256,6 +4256,7 @@ function bindEvents() {
       if (!b) return;
       closeCntSheet();
       pendingReaderBack = '#wenda';
+      oyQuote = b.dataset.citeA || '';   // 打开后滚到所引的那一段
       location.hash = pathToHash(b.dataset.citeOpen);
     } else if (cntSheetMode === 'asklog') {
       // 往问：点一段接着看；清空是这里唯一的破坏性操作，问一句
@@ -4633,8 +4634,8 @@ function bindEvents() {
   // 上限只写在 CSS（.ask-composer textarea 的 max-height），此处不复述那个数字。
   $('#askText').addEventListener('input', () => { growInput(); syncAskUI(); });
   $('#askBack').addEventListener('click', () => { location.hash = askBackHash; });
-  // 依据三选一（大安法师文库 / 印光法师文钞 / 两者都看）与语音提问
-  // 手机上三选一平时收起，点输入框左边的小钮才展开；选好即收
+  // 依据四选一（大安法师文库 / 印光法师文钞 / 蕅益大师文库 / 大安与文钞都看）与语音提问
+  // 手机上平时收起，点输入框左边的小钮才展开；选好即收
   const dock = document.querySelector('.ask-dock');
   const setBasisOpen = (open) => {
     dock.classList.toggle('basis-open', open);
@@ -4663,9 +4664,9 @@ function bindEvents() {
     const c = t.closest('[data-path]');
     if (c) {
       $('#cntSheetBody').innerHTML = `
-        <p class="cite-src">《${esc(c.dataset.s || '')}》· ${esc(c.dataset.t || '')}</p>
-        <p class="cite-x">${c.dataset.x ? esc(c.dataset.x) + ' …' : '相关段落见原文'}</p>
-        <button class="st-clear" data-cite-open="${esc(c.dataset.path)}">恭读全文 ›</button>`;
+        <p class="cite-src"${c.hasAttribute('data-raw') ? ' data-raw' : ''}>《${esc(c.dataset.s || '')}》· ${esc(c.dataset.t || '')}${c.dataset.b ? ` · ${esc(c.dataset.b)}` : ''}</p>
+        <p class="cite-x"${c.hasAttribute('data-raw') ? ' data-raw' : ''}>${c.dataset.x ? esc(c.dataset.x) + ' …' : '相关段落见原文'}</p>
+        <button class="st-clear" data-cite-open="${esc(c.dataset.path)}" data-cite-a="${esc(c.dataset.a || '')}">恭读全文 ›</button>`;
       openCntSheet('cite', '出处');
       return;
     }
