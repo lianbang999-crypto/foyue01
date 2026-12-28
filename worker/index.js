@@ -4,7 +4,7 @@
 import { SSR_PATH, serveSSR, serveSitemap, serveLlms } from './ssr.js';
 import { serveCss } from './css.js';
 import { serveLian, serveSync, serveGongxiu } from './lian.js';
-import { toSimplified, cjkBigrams } from './zh.js';
+import { toSimplified, foldHan, cjkBigrams } from './zh.js';
 
 const BUCKETS = {
   daan: 'AUDIO_DAAN',           // 大安法师讲经
@@ -772,7 +772,47 @@ const PASSAGES_CACHE_TTL = 86400; // 只检索那道门的结果缓存 1 天
 const PASSAGES_MS = 20000;        // 只检索那道门：整问过了这么久就回 503，不让调用方干等
 // 检索/生成版本号，并入答案缓存键。**改了下面任何一处检索或提示词逻辑，都要把它加一** ——
 // 否则旧缓存会把新逻辑遮住，改了半天线上没动静，最难查。
-const RETRIEVAL_VERSION = 'r4';   // r2：加相关度下限 RERANK_MIN，离题问题改为直接拒答；r3：提示词允许小标题与要点列表（配合问法页语录式呈现）；r4：检索前转简体（繁体问题从前关键词一路几乎全空）
+const RETRIEVAL_VERSION = 'r5';   // r2：加相关度下限 RERANK_MIN，离题问题改为直接拒答；r3：提示词允许小标题与要点列表（配合问法页语录式呈现）；r4：检索前转简体（繁体问题从前关键词一路几乎全空）；r5：收入大安法师七部著述，资料标出著者，加蕅益大师文库
+
+/* ================= 两个文库，各查各的 =================
+   大安法师文库（daan，默认）与蕅益大师文库（oy）各有自己的向量库与全文表，一问只查其中一个。
+   **不能合成一个库**：资料一混，模型就会把蕅益大师的话说成大安法师讲的 —— 张冠李戴，比答不出更糟。
+   不带 lib 的请求就是 daan：蓮寶 App（/api/ask 与 /api/ask/passages）和旧版页面都是这样来的，
+   七部新著述一进库，它们也一并查得到（站主 12-28 定「更新了就全部更新」）；蕅益大师文库只有带 lib:'oy' 才查。 */
+const LIBS = {
+  daan: { index: 'WENKU', table: 'chunks_fts', fold: toSimplified },
+  // 蕅益大师文库是繁体原刻、又多异体字：索引与查询两边都先过 foldHan（见 worker/zh.js）
+  oy: { index: 'OUYI', table: 'chunks_ouyi', fold: foldHan },
+};
+
+/* 大安法师的著述里有几部是「原文 + 讲解」合刊，段落里先后出现几个人的话，得告诉模型哪些不是法师说的。
+   键是 library.json 的系列 id；著者（by）从 library.json 现取。 */
+const BOOK_NOTES = {
+  s39: '辑录佛经与历代祖师原文，【注释】【译文】【按】才是大安法师所写，原文出处见各条之后的「——」',
+  s41: '「请看疏文」之后是善导大师《玄义分》原文，其余才是大安法师讲解',
+  s42: '「请看经文」之后是佛经，【疏文】之后是善导大师《观经四帖疏》原文，讲解的部分才是大安法师的话',
+  s43: '「请看文句」「请看疏文」之后是莲池大师《弥陀疏钞》原文，其余才是大安法师讲解',
+};
+
+/** 系列 id → 著者。同一 isolate 内只取一次；取不到就不标，不耽误作答。 */
+let bylines = null;
+async function loadBylines(env, origin) {
+  if (bylines) return bylines;
+  try {
+    const r = await env.ASSETS.fetch(new Request(`${origin}/library.json`));
+    if (!r.ok) return {};
+    const lib = await r.json();
+    bylines = Object.fromEntries(lib.series.filter((x) => x.by).map((x) => [x.id, x.by]));
+    return bylines;
+  } catch { return {}; }
+}
+
+/* 蕅益大师文库的行首记号（见 public/js/oytext.js）→ 模型看得懂的话。
+   「> 」最要紧：那是所注的经论原文，不是大师的话。 */
+const OY_MARK = { '##': '〔标题〕', '###': '〔标题〕', '~': '〔卷题署名〕', '>': '〔所注经论原文〕', '|': '〔偈颂〕', '-': '' };
+const oyMarkOf = (line) => /^(#{2,3}|[~>|!-]) /.exec(line)?.[1] || '';
+/** 出处卡上的摘录：去掉记号 */
+const oyPlain = (t) => String(t || '').replace(/^(?:#{2,3}|[~>|-]) /gm, '').replace(/^! .*$/gm, '');
 
 /* 每一步的时限。lotus App 等第一个字节最多 60 秒，问法页上的人也不该对着空屏干等一分钟。
    2026-12-13 实测同一问卡过 128 秒（200、一个字没有）和 93 秒（502）：那时生成这一步没有时限，
@@ -1006,13 +1046,15 @@ function naiveTerms(q) {
 
 /** 一次调用同时产出「贴近讲记语体的改写检索式」与「2~5 个关键名相」。
  *  失败退回原问 + 启发式关键词，绝不阻塞问答。 */
-async function buildRetrieval(env, q, trace, region) {
+async function buildRetrieval(env, q, trace, region, lib = 'daan') {
   const result = { queries: [q], terms: naiveTerms(q) };
   if (!USE_QUERY_REWRITE || !chatChain(env, region).length) return result;
   const raw = await chatOnce(env, region, 'rewrite', {
     role: 'small',
     messages: [
-      { role: 'system', content: '你是净土讲经文库的检索助手。读用户问题后只输出一行 JSON：{"q":"改写后的检索式","kw":["名相1","名相2"]}。其中 q 是把口语问题改写成更贴近讲经语体、突出关键名相的检索式（30字内）；kw 是 2~5 个最关键的名相/术语（如「信愿行」「十念记数」「带业往生」「都摄六根」）。不要解释，不要代码块，只输出该 JSON。' },
+      { role: 'system', content: lib === 'oy'
+        ? '你是蕅益智旭大师著述的检索助手，文库是明代文言（《弥陀要解》《灵峰宗论》《教观纲宗》《楞严经文句》《梵网经合注》等）。读用户问题后只输出一行 JSON：{"q":"改写后的检索式","kw":["名相1","名相2"]}。其中 q 是把口语问题改写成贴近文言注疏、突出关键名相的检索式（30字内）；kw 是 2~5 个最关键的名相/术语（如「信愿」「事持」「理持」「四教」「一心三观」「十重戒」）。用简体。不要解释，不要代码块，只输出该 JSON。'
+        : '你是净土讲经文库的检索助手。读用户问题后只输出一行 JSON：{"q":"改写后的检索式","kw":["名相1","名相2"]}。其中 q 是把口语问题改写成更贴近讲经语体、突出关键名相的检索式（30字内）；kw 是 2~5 个最关键的名相/术语（如「信愿行」「十念记数」「带业往生」「都摄六根」）。不要解释，不要代码块，只输出该 JSON。' },
       { role: 'user', content: q },
     ],
     temperature: 0, max_tokens: 120,
@@ -1022,10 +1064,10 @@ async function buildRetrieval(env, q, trace, region) {
     const mt = raw.trim().match(/\{[\s\S]*\}/);   // 容错：剥掉可能的代码块前后缀，取第一段 JSON
     if (mt) {
       const o = JSON.parse(mt[0]);
-      const rw = toSimplified(String(o.q || '').replace(/^["“”\s]+|["“”\s]+$/g, '').trim());
+      const rw = LIBS[lib].fold(String(o.q || '').replace(/^["“”\s]+|["“”\s]+$/g, '').trim());
       if (rw && rw !== q && rw.length <= 60) result.queries.push(rw);
       if (Array.isArray(o.kw)) {
-        const kws = o.kw.map((s) => toSimplified(String(s || '').trim())).filter((s) => [...s].length >= 2);
+        const kws = o.kw.map((s) => LIBS[lib].fold(String(s || '').trim())).filter((s) => [...s].length >= 2);
         if (kws.length) result.terms = [...new Set(kws)].slice(0, 6);
       }
     }
@@ -1058,8 +1100,9 @@ async function condenseQuestion(env, history, lastU, trace, region) {
 
 /** D1 关键词召回。关键词逐个切成 bigram 短语，OR 组合后 MATCH。
  *  返回与向量候选同构的 match（metadata.t 对齐向量库的字段名），供 RRF 融合。 */
-async function lexicalSearch(env, terms, trace) {
+async function lexicalSearch(env, terms, trace, lib = 'daan') {
   if (!USE_HYBRID || !env.KB || !terms?.length) return [];
+  const L = LIBS[lib];
   const exprs = [];
   for (const t of terms) {
     const bg = cjkBigrams(t);
@@ -1069,10 +1112,11 @@ async function lexicalSearch(env, terms, trace) {
   const t = Date.now();
   try {
     const rs = await env.KB.prepare(
-      'SELECT cid,text,title,series,path,kind FROM chunks_fts WHERE chunks_fts MATCH ? ORDER BY rank LIMIT ?'
+      `SELECT cid,text,title,series,path,kind FROM ${L.table} WHERE ${L.table} MATCH ? ORDER BY rank LIMIT ?`
     ).bind(exprs.join(' OR '), LEX_TOPK).all();
-    step(trace, 'lexical', t, `n=${(rs?.results || []).length}`);
-    return (rs?.results || []).map((row) => ({
+    const rows = rs?.results || [];
+    step(trace, 'lexical', t, `n=${rows.length}`);
+    return rows.map((row) => ({
       id: row.cid,
       metadata: {
         t: row.text || '', title: row.title || '', series: row.series || '',
@@ -1090,7 +1134,8 @@ async function lexicalSearch(env, terms, trace) {
  *  **这一路坏了返回 null，不返回 []**：[] 是「查了、确实没有」，null 是「没查成」。
  *  两者混为一谈，下面的护栏就会把检索故障说成「文库里没有」。
  *  单条检索式查不到不要紧（别的还在），全都查不到才算这一路坏了。 */
-async function vectorSearch(env, queries, trace) {
+async function vectorSearch(env, queries, trace, lib = 'daan') {
+  const L = LIBS[lib];
   let vecs;
   const t = Date.now();
   try {
@@ -1108,7 +1153,7 @@ async function vectorSearch(env, queries, trace) {
   let vecFailed = 0;
   const tv = Date.now();
   const pools = await Promise.all(vecs.map((v) =>
-    env.WENKU.query(v, { topK: VEC_TOPK, returnValues: false, returnMetadata: 'all' })
+    env[L.index].query(v, { topK: VEC_TOPK, returnValues: false, returnMetadata: 'all' })
       .then((r) => (r.matches || []).filter((m) => m.metadata?.t))
       .catch(async (e) => { vecFailed++; await warnUpstream('vectorize', null, e); return []; })));
   step(trace, 'vectorize', tv, `${vecs.length - vecFailed}/${vecs.length}`);
@@ -1163,7 +1208,7 @@ function dedupeMatches(matches) {
 }
 
 /** 交叉编码器重排：只改顺序，不丢段。失败保持原序。 */
-async function rerankMatches(env, query, matches, trace) {
+async function rerankMatches(env, query, matches, trace, lib = 'daan') {
   if (!USE_RERANK || !env.SILICONFLOW_API_KEY || matches.length <= 1) return matches;
   const pool = matches.slice(0, RERANK_POOL);
   const t = Date.now();
@@ -1171,7 +1216,7 @@ async function rerankMatches(env, query, matches, trace) {
   try {
     const r = await sfPost(env, '/rerank', {
       model: 'BAAI/bge-reranker-v2-m3', query,
-      documents: pool.map((m) => m.metadata?.t || ''),
+      documents: pool.map((m) => (lib === 'oy' ? foldHan(oyPlain(m.metadata?.t)) : m.metadata?.t || '')),
       top_n: pool.length, return_documents: false,
     }, RERANK_MS);
     res = r.status;
@@ -1202,7 +1247,7 @@ async function rerankMatches(env, query, matches, trace) {
 }
 
 /** 取回每一段所在的父段落。同一篇只取一次；取不到就退回小块本身。 */
-async function expandParents(env, origin, matches) {
+async function expandParents(env, origin, matches, lib = 'daan') {
   const byPath = new Map();
   const paths = [...new Set(matches.map((m) => m.metadata?.path).filter(Boolean))];
   await Promise.all(paths.map(async (p) => {
@@ -1227,7 +1272,15 @@ async function expandParents(env, origin, matches) {
     if (ns >= 0 && s - ns < 200) s = ns + 1;
     const ne = full.indexOf('\n', e);
     if (ne >= 0 && ne - e < 200) e = ne;
-    return full.slice(s, e);
+    if (lib !== 'oy') return full.slice(s, e);
+    // 从一行中间截起的，把这一行的记号补回来：否则半截经文就没了「所注经论原文」的标记
+    const head = full.lastIndexOf('\n', s - 1) + 1;
+    const k = s > head ? oyMarkOf(full.slice(head, head + 8)) : '';
+    return full.slice(s, e).split('\n').map((ln, i) => {
+      const m = i || !k ? oyMarkOf(ln) : k;
+      if (m === '!') return '';
+      return (OY_MARK[m] || '') + (i || !k ? oyPlain(ln) : ln);
+    }).filter(Boolean).join('\n');
   });
 }
 
@@ -1235,7 +1288,9 @@ async function expandParents(env, origin, matches) {
  *  查两件事：[n] 有没有越出资料范围；加引号的直引能不能在所标那一段里逐字找到。
  *  比的是「模型真正看到的父段落」，不是小块 —— 否则模型引了父段落里的话会被误判为编造。 */
 function normForMatch(s) {
-  return String(s || '').replace(/[\s，。、；：！？「」『』“”"'‘’（）()【】\[\]·—\-…\n]/g, '');
+  // 〔…〕是喂资料时我们自己加的标注，不是原文
+  // 字形也归一：蕅益大师文库是繁体，模型有时用简体抄，字形不同不算引错
+  return foldHan(String(s || '').replace(/〔[^〕]*〕/g, '')).replace(/[\s，。、；：！？「」『』“”"'‘’（）()【】\[\]·—\-…\n]/g, '');
 }
 function validateCitations(reply, ctxTexts) {
   const text = String(reply || '');
@@ -1346,24 +1401,37 @@ async function askRateLimited(request, env, asJson) {
 
 /** 读问题与对话史：q 2–300 字，history 只留末六条的 user/assistant。读不出回 { bad: '…' }。 */
 async function readAskBody(request) {
-  let q, history;
+  let q, history, lib;
   try {
     const body = await request.json();
     q = String(body.q || '').trim().slice(0, 300);
+    lib = String(body.lib || 'daan');
     history = Array.isArray(body.history) ? body.history.slice(-6) : [];
   } catch { return { bad: 'Bad Request' }; }
   if (q.length < 2) return { bad: '问题太短' };
+  if (!LIBS[lib]) return { bad: '没有这个文库' };
   const hist = history.filter((h) => h && (h.role === 'user' || h.role === 'assistant'))
     .map((h) => ({ role: h.role, content: String(h.content).slice(0, 800) }));
-  return { q, hist };
+  return { q, hist, lib };
+}
+
+/** 定位用的一句：小块里头一行够长的。点「恭读全文」就靠它滚到那一段（见 oytext.js 的 oyFind）。
+ *  不直接用摘录 x —— 切块常从上一段的末尾几个字开始，跨着两段，逐段找就找不着。 */
+function anchorOf(t) {
+  const han = (l) => l.replace(/[^\p{Script=Han}]/gu, '');
+  const lines = oyPlain(t).split('\n').map(han);
+  return (lines.find((l) => l.length >= 16) || lines.reduce((a, b) => (b.length > a.length ? b : a), '')).slice(0, 24);
 }
 
 /** 一段出处的卡片字段：两道门一样（sources 事件与 passages 共用），x 是 160 字的小块摘录。 */
 function sourceOf(m, i) {
+  const by = bylines?.[String(m.metadata.path || '').split('/')[0]];
   return {
     n: i + 1, title: m.metadata.title, series: m.metadata.series,
     path: m.metadata.path, kind: m.metadata.kind,
-    x: String(m.metadata.t || '').replace(/\s+/g, ' ').trim().slice(0, 160),   // 段落摘录（前端出处预览用）
+    ...(by ? { by } : {}),   // 只有大安法师的著述有：一书几人执笔的，出处上要写明
+    x: (m.metadata.kind === '蕅益' ? oyPlain(m.metadata.t) : String(m.metadata.t || '')).replace(/\s+/g, ' ').trim().slice(0, 160),   // 段落摘录（前端出处预览用）
+    a: anchorOf(m.metadata.t),
   };
 }
 
@@ -1372,8 +1440,8 @@ function sourceOf(m, i) {
  *  返回 { matches, ctxTexts, topScore, lexicalOnly, retrievalErrored }：
  *    retrievalErrored —— 检索坏了，只能说「暂时不可用」；
  *    否则 matches 为空就是「文库里确实没有」，不空时 ctxTexts[i] 是第 i 段的父段落（喂给模型的那一段）。 */
-async function retrievePassages(env, origin, retrievalQ, trace, region) {
-  retrievalQ = toSimplified(retrievalQ);   // 文库是简体：检索式、关键词、重排都用简体（见 toSimplified）
+async function retrievePassages(env, origin, retrievalQ, trace, region, lib = 'daan') {
+  retrievalQ = LIBS[lib].fold(retrievalQ);   // 索引都是简体：检索式、关键词、重排都用简体（见 toSimplified）
   /* ── 两路召回 → 融合 → 去重 → 重排 ──
      向量那一路靠硅基流动的嵌入，上游一忙就整路失败；关键词那一路只靠本站 D1，那一刻往往好好的。
      所以向量路坏了、关键词路有结果时，照样用关键词的结果重排作答（lexicalOnly）；
@@ -1386,10 +1454,10 @@ async function retrievePassages(env, origin, retrievalQ, trace, region) {
   let retrievalErrored = false;
   let lexicalOnly = false;   // 这一问只用上了关键词召回：护栏、提示词、缓存都要另眼看待
   try {
-    const { queries, terms } = await buildRetrieval(env, retrievalQ, trace, region);
+    const { queries, terms } = await buildRetrieval(env, retrievalQ, trace, region, lib);
     const [vecMerged, lex] = await Promise.all([
-      vectorSearch(env, queries, trace),
-      lexicalSearch(env, terms, trace),              // 关键词那一路与向量化并行，不叠加延迟
+      vectorSearch(env, queries, trace, lib),
+      lexicalSearch(env, terms, trace, lib),              // 关键词那一路与向量化并行，不叠加延迟
     ]);
     if (vecMerged) {
       matches = (USE_HYBRID && lex.length) ? fuseRRF([vecMerged, lex]) : vecMerged;
@@ -1407,7 +1475,7 @@ async function retrievePassages(env, origin, retrievalQ, trace, region) {
   }
   if (retrievalErrored) return { matches: [], ctxTexts: [], topScore: null, lexicalOnly, retrievalErrored };
   matches = dedupeMatches(matches);
-  matches = (await rerankMatches(env, retrievalQ, matches, trace)).slice(0, TOP_K);
+  matches = (await rerankMatches(env, retrievalQ, matches, trace, lib)).slice(0, TOP_K);
   const topScore = matches.length && typeof matches[0].rerankScore === 'number'
     ? matches[0].rerankScore : null;
   // 相关度下限：低于此数视同「文库里没有」，交给护栏拒答。
@@ -1420,9 +1488,18 @@ async function retrievePassages(env, origin, retrievalQ, trace, region) {
      命中的是 700 字小块，切块难免把一句话拦腰截断；喂给模型的是它在原文里所在的那一大段。
      引用卡片仍用精确小块（sources.x），便于逐字核对。 */
   const tp = Date.now();
-  const ctxTexts = matches.length ? await expandParents(env, origin, matches) : [];
+  const ctxTexts = matches.length ? await expandParents(env, origin, matches, lib) : [];
+  if (matches.length && lib === 'daan') await loadBylines(env, origin);
   if (matches.length) step(trace, 'parents', tp, matches.length);
   return { matches, ctxTexts, topScore, lexicalOnly, retrievalErrored };
+}
+
+/** 著者与「哪些话不是法师说的」，标在书名后头。只有七部著述有，讲记与问答照旧。 */
+function bookNote(m) {
+  const id = String(m.metadata.path || '').split('/')[0];
+  const by = bylines?.[id];
+  if (!by) return '';
+  return `〔${by}${BOOK_NOTES[id] ? `；${BOOK_NOTES[id]}` : ''}〕`;
 }
 
 async function serveAsk(request, env, url, ctx) {
@@ -1431,7 +1508,7 @@ async function serveAsk(request, env, url, ctx) {
   if (limited) return limited;
   const read = await readAskBody(request);
   if (read.bad) return new Response(read.bad, { status: 400 });
-  const { q, hist } = read;
+  const { q, hist, lib } = read;
 
   // 每一步的耗时与结果，答完记成一行（logAsk）：卡在哪一步、上游回了什么，wrangler tail 一眼看得到
   const t0 = Date.now();
@@ -1447,7 +1524,7 @@ async function serveAsk(request, env, url, ctx) {
      追问的答案依赖上下文，同一句话在不同对话里该答得不一样，缓存了就串味。
      首轮才是热门重复问题的所在，收益也都在这儿。 */
   const cacheable = !hist.length;
-  const ckey = cacheable ? await askCacheKey(retrievalQ) : null;
+  const ckey = cacheable ? await askCacheKey(retrievalQ, lib === 'daan' ? 'ask' : `ask-${lib}`) : null;
   if (ckey) {
     const hit = await caches.default.match(ckey);
     if (hit) return hit;
@@ -1455,11 +1532,11 @@ async function serveAsk(request, env, url, ctx) {
 
   /* ── 3) 检索、4) 取回父段落：见 retrievePassages，与 /api/ask/passages 同一段 ── */
   const { matches, ctxTexts, topScore, lexicalOnly, retrievalErrored } =
-    await retrievePassages(env, url.origin, retrievalQ, trace, region);
+    await retrievePassages(env, url.origin, retrievalQ, trace, region, lib);
 
   const sources = matches.map(sourceOf);
   const context = matches.map((m, i) =>
-    `【${i + 1}】《${m.metadata.series}》${m.metadata.title}\n${ctxTexts[i]}`).join('\n\n');
+    `【${i + 1}】《${m.metadata.series}》${m.metadata.title}${bookNote(m)}\n${ctxTexts[i]}`).join('\n\n');
 
   /* ── 5) 护栏：宁可不答，不可妄说 ──
      这两种情形从前都落到同一句「文库中未找到」，可它们性质全然不同：
@@ -1467,11 +1544,14 @@ async function serveAsk(request, env, url, ctx) {
      等于替大安法师否认他讲过某事 —— 这是妄语，不能因为省事就含糊过去。 */
   let earlyReply = '';
   if (retrievalErrored) earlyReply = '抱歉，文库检索暂时不可用（上游繁忙或额度受限），请稍后再试。南无阿弥陀佛。';
+  else if (!matches.length && lib === 'oy') earlyReply = '文库中未找到蕅益大师直接相关的文字。可以换个说法，或就净土、教观、戒律、《楞严》《梵网》等再问。';
   else if (!matches.length) earlyReply = '文库中未找到直接相关的开示。可以换个说法，或就具体的净土法门、修持问题再问。';
 
   const messages = [
     { role: 'system', content:
-      '你是净土修学网站「佛乐」的问道助手。下面【资料】是依用户问题从大安法师讲经文库中检索到的段落，各以【n】编号；你只是这些资料的转述与归纳者，把「可核验」放在第一位。\n' +
+      (lib === 'oy'
+        ? '你是净土修学网站「佛乐」的问道助手。下面【资料】是依用户问题从明代蕅益智旭大师的著述中检索到的段落，都是文言，各以【n】编号；你只是这些资料的转述与归纳者，把「可核验」放在第一位。\n'
+        : '你是净土修学网站「佛乐」的问道助手。下面【资料】是依用户问题从大安法师讲经文库中检索到的段落，各以【n】编号；你只是这些资料的转述与归纳者，把「可核验」放在第一位。\n') +
       '规则：\n' +
       '一、严格接地：只依据【资料】作答，忠于原文义理，绝不掺入资料之外的常识或自己的发挥；\n' +
       `二、逐点引用：每一处论断之后用方括号标出所依据的编号，如 [1] 或 [2][5]，做到句句可点开核对；优先直接引用原文并加引号，引文须与所标编号的资料严格一致、能逐字对上，不可张冠李戴。【资料】共 ${matches.length} 条，编号 1–${matches.length}，不得引用此范围外的编号；\n` +
@@ -1485,7 +1565,14 @@ async function serveAsk(request, env, url, ctx) {
       `六、用平实庄重的白话回答，不堆砌辞藻，不写「根据资料」「综上所述」之类套话，控制在约 ${ANSWER_CHARS} 字以内；\n` +
       // 前端按语录式呈现，小标题渲染成节名、「1. 」渲染成要点 —— 上了年纪的读者靠这些扫读。
       // 「短答不必分节」这一句不能省：没有它，模型会给三句话的答案也硬套两个标题。
-      '七、便于扫读：开头一两句总说要旨；篇幅较长时按义理分节，每节冠以「## 」起头的小标题（四到八字，两到四节），节内要点可用「1. 」「2. 」列出；三两句能答完的短答不必分节。' },
+      '七、便于扫读：开头一两句总说要旨；篇幅较长时按义理分节，每节冠以「## 」起头的小标题（四到八字，两到四节），节内要点可用「1. 」「2. 」列出；三两句能答完的短答不必分节' +
+      // 谁说的话归谁。这一条错了，等于替大德立言
+      (lib === 'oy'
+        ? '；\n八、分清是谁的话：标〔所注经论原文〕的是佛经或古德论典，不是蕅益大师的话，引用时说「经云」或「论云」；其余是蕅益大师所写，序跋、附记里另有署名的归署名者。这里没有大安法师、印光大师的开示，绝不可说成他们讲的；\n九、引原文照资料的字形抄录，随后用白话说明；涉及戒律开遮，提醒读者请教善知识。'
+        // 资料里有带著者标注的书才加这一条；没有就与从前一字不差
+        : matches.some(bookNote)
+          ? '；\n八、分清是谁的话：书名后〔〕里注明了著者与原文出处的，以所注为准；其中佛经与善导大师、莲池大师等祖师的原文，要说明是经文或某大师的话，不可说成大安法师讲的。'
+          : '。') },
     ...hist,
     { role: 'user', content: `【资料】\n${context}\n\n【问题】${q}` },
   ];
@@ -1582,6 +1669,7 @@ async function serveAsk(request, env, url, ctx) {
 /* 只检索、不生成。POST /api/ask/passages {q, history?}
    给 lotus 的莲宝用：它读大安法师的原文，自己作答，不必等这边写一篇再被它改写一遍
    （实测一问 17–24 秒，其中 10–18 秒花在这边写答案上）。问法页仍走 /api/ask，不受影响。
+   body 可带 lib:'oy' 改查蕅益大师文库；不带就是大安法师文库，连同七部著述（见 LIBS）。
    检索与 /api/ask 同一段（retrievePassages），两道门的护栏一样：
 
      200 {status:'ok',   lexicalOnly, topScore, passages:[{n,title,series,path,kind,x,text}]}
@@ -1599,7 +1687,7 @@ async function servePassages(request, env, url, ctx) {
   if (limited) return limited;
   const read = await readAskBody(request);
   if (read.bad) return json({ status: 'bad', error: read.bad }, 400);
-  const { q, hist } = read;
+  const { q, hist, lib } = read;
   const t0 = Date.now();
   const trace = [];
   const region = regionOf(request);
@@ -1611,7 +1699,7 @@ async function servePassages(request, env, url, ctx) {
 
   // 只缓存首轮：追问的检索式依赖上下文。键与答案缓存分开（kind）。
   // 段落与字形无关（都是简体原文），故按简体问题作键：同一问繁简两种写法共用一份
-  const ckey = hist.length ? null : await askCacheKey(toSimplified(q), 'passages');
+  const ckey = hist.length ? null : await askCacheKey(LIBS[lib].fold(q), lib === 'daan' ? 'passages' : `passages-${lib}`);
   if (ckey) {
     const hit = await caches.default.match(ckey);
     if (hit) {
@@ -1629,7 +1717,7 @@ async function servePassages(request, env, url, ctx) {
   try {
     r = await within((async () => {
       const retrievalQ = hist.length ? await condenseQuestion(env, hist, q, trace, region) : q;
-      return retrievePassages(env, url.origin, retrievalQ, trace, region);
+      return retrievePassages(env, url.origin, retrievalQ, trace, region, lib);
     })(), PASSAGES_MS - (Date.now() - t0), `no passages in ${PASSAGES_MS}ms`);
   } catch (e) {
     return unavailable(`${failLabel(e)} ${String(e && e.message || e).slice(0, 200)}`);
@@ -1639,7 +1727,8 @@ async function servePassages(request, env, url, ctx) {
   const status = r.matches.length ? 'ok' : 'none';
   const out = {
     status, lexicalOnly: r.lexicalOnly, topScore: r.topScore,
-    passages: r.matches.map((m, i) => ({ ...sourceOf(m, i), text: r.ctxTexts[i] || '' })),
+    // 著者的标注也写进 text：蓮寶 App 只读 text，不看别的字段，照样分得清谁的话
+    passages: r.matches.map((m, i) => ({ ...sourceOf(m, i), text: (bookNote(m) && `${bookNote(m)}\n`) + (r.ctxTexts[i] || '') })),
   };
   logAsk(trace, t0, `passages-${status}`, r.lexicalOnly);
   const body = JSON.stringify(out);
@@ -1697,7 +1786,10 @@ async function serveAskHealth(env) {
     lexRows = r?.n ?? null;
     hybridReady = !!lexRows;
   } catch { /* 未绑定或表不存在 */ }
+  let ouyiRows = null;
+  try { ouyiRows = (await env.KB.prepare('SELECT count(*) AS n FROM chunks_ouyi').first())?.n ?? null; } catch { /* 还没建 */ }
   return json({
+    ouyiReady: !!env.OUYI && !!ouyiRows, ouyiRows,
     retrievalVersion: RETRIEVAL_VERSION,
     condense: USE_CONDENSE, queryRewrite: USE_QUERY_REWRITE,
     hybrid: USE_HYBRID, hybridReady, lexRows,

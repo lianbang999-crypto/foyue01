@@ -347,7 +347,7 @@ test('P1. passages ok: the parent texts and card fields, no generation, cached a
   assert.equal(r.json.topScore, 0.95);
   assert.equal(r.json.passages.length, 3);
   for (const [i, x] of r.json.passages.entries()) {
-    assert.deepEqual(Object.keys(x).sort(), ['kind', 'n', 'path', 'series', 'text', 'title', 'x']);
+    assert.deepEqual(Object.keys(x).sort(), ['a', 'kind', 'n', 'path', 'series', 'text', 'title', 'x']);
     assert.equal(x.n, i + 1);
     assert.ok(x.x.length > 0 && x.x.length <= 160);
     const id = x.path.match(/(c\d)\.txt$/)[1];

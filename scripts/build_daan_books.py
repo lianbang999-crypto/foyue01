@@ -425,9 +425,7 @@ def build(out_text_dir: Path, verbose: bool = True):
             if heads:
                 entry['heads'] = heads
             index.append(entry)
-        # noAsk：莲宝的检索索引还没收这几部，页面上报「依据多少篇」时先不算进去；
-        # 重灌索引（build-index.py）之后把这个标记拿掉
-        result.append({'id': book['id'], 'num': book['num'], 'title': book['title'], 'by': book['by'], 'noAsk': True,
+        result.append({'id': book['id'], 'num': book['num'], 'title': book['title'], 'by': book['by'],
                        'count': len(index), 'chapters': index})
         if verbose:
             from collections import Counter

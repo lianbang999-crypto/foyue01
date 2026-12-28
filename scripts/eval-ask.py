@@ -16,6 +16,7 @@
     python3 scripts/eval-ask.py --scores              # 只量相关度分，不看回答
     python3 scripts/eval-ask.py --out scripts/eval-result.json
     python3 scripts/eval-ask.py --base http://127.0.0.1:8787
+    python3 scripts/eval-ask.py --lib oy              # 蕅益大师文库，题集 eval-questions-ouyi.json
 
 线上限流是每 IP 每分钟 8 问，脚本自己让着点（PACE）；题多时会跑几分钟。
 """
@@ -23,13 +24,14 @@ import json, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-QS = ROOT / 'scripts/eval-questions.json'
 
 def arg(name, default=None):
     return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
 
 BASE = arg('--base', 'https://foyue.org').rstrip('/')
 OUT = arg('--out')
+LIB = arg('--lib', 'daan')
+QS = ROOT / ('scripts/eval-questions-ouyi.json' if LIB == 'oy' else 'scripts/eval-questions.json')
 SCORES_ONLY = '--scores' in sys.argv
 PACE = 8.0        # 秒/题：线上每分钟 8 问，留一点余量
 TIMEOUT = 120
@@ -45,7 +47,7 @@ def ask(q):
     # 必须带个正常 UA：Python-urllib 的默认 UA 会被 Cloudflare 当爬虫挡成 403，
     # 而它挡在 Worker 之前，代码里怎么改都没用 —— 别在这上头查半天。
     req = urllib.request.Request(
-        BASE + '/api/ask', data=json.dumps({'q': q}, ensure_ascii=False).encode('utf-8'),
+        BASE + '/api/ask', data=json.dumps({'q': q, 'lib': LIB}, ensure_ascii=False).encode('utf-8'),
         headers={'Content-Type': 'application/json', 'User-Agent': UA}, method='POST')
     sources, answer, done = [], '', {}
     with urllib.request.urlopen(req, timeout=TIMEOUT) as r:

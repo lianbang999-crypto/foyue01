@@ -347,7 +347,7 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
 .rf-aa b { color: var(--link); margin-right: 4px; }
 .rf-pct { color: var(--ink-cap); font-size: 0.9rem; padding-right: 10px; font-variant-numeric: tabular-nums; }
 
-/* —— 莲宝：标题印、往问新问带字、依据三选一、话筒 —— */
+/* —— 莲宝：标题印、往问新问带字、依据四选一、话筒 —— */
 #askBack { display: none; }                    /* 莲宝是分页，不需返回键 */
 .ask-top { grid-template-columns: 1fr auto; padding-left: 16px; }
 .ask-ttl { display: flex; align-items: center; gap: 10px; text-align: left; }
@@ -626,11 +626,11 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   .tile:last-child .tile-ic { margin-bottom: 0; }
 }
 
-/* 莲宝：手机上依据收成输入框左边一个小钮，点开才露出三选一；说明只占一行 */
+/* 莲宝：手机上依据收成输入框左边一个小钮，点开才露出四选一；说明只占一行 */
 .ask-bsel { display: none; }
 @media (max-width: 599px) {
   .ask-basis { display: none; }
-  .ask-dock.basis-open .ask-basis { display: flex; flex-wrap: nowrap; }
+  .ask-dock.basis-open .ask-basis { display: grid; grid-template-columns: 1fr 1fr; }
   .ask-basis button { min-height: 44px; padding: 4px 8px; }
   .ask-composer { padding-left: 5px; align-items: center; }
   .ask-bsel {
@@ -677,7 +677,7 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   background: var(--btn); color: var(--on-btn); font-size: 0.96rem; letter-spacing: 0.06em;
 }
 
-/* 其余偏小的按钮一并放到 44 高：念佛页「功课」「切换功课」「设置每日定课」、节目单链接、依据三选一 */
+/* 其余偏小的按钮一并放到 44 高：念佛页「功课」「切换功课」「设置每日定课」、节目单链接、依据四选一 */
 #btnHub, #btnPractice, #btnGoal { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 .more-link { min-height: 44px; display: flex; align-items: center; justify-content: center; }
 .ask-basis button { min-height: 44px; }
