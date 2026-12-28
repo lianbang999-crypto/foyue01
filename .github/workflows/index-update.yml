@@ -5,10 +5,11 @@
 #   再选「write」：真正写入。可以重复运行，不会重复收录，也不动原有的块
 #   「remove」：反悔，只撤下所选这一批
 #
-# 前置：Settings → Secrets and variables → Actions 里添加两个 Secret
-#   SF_KEY                  硅基流动的 API 密钥（向量化用，BAAI/bge-m3）
-#   CLOUDFLARE_INDEX_TOKEN  Cloudflare API 令牌，只给两项权限：账户 · Vectorize · 编辑，账户 · D1 · 编辑
-#                           没有这一把就用部署的 CLOUDFLARE_API_TOKEN，它若没有这两项权限，check 会照实报错
+# 向量用公开模型 BAAI/bge-m3 在这里自己算，与硅基流动是同一个模型，不需要硅基的密钥。
+#   写入前拿 20 段老讲记重算一遍，须与现有向量几乎重合，否则停下，什么也不写。
+#
+# 前置：一把有「账户 · Vectorize · 编辑」「账户 · D1 · 编辑」权限的 Cloudflare 令牌
+#   CLOUDFLARE_INDEX_TOKEN（专用）；没有这一把就用部署的 CLOUDFLARE_API_TOKEN
 name: 更新莲宝索引
 
 on:
@@ -32,8 +33,44 @@ concurrency:
   group: index-update
 
 jobs:
+  # 算向量。这里要装第三方库、下载模型，所以不给任何密钥；分六份同时算
+  embed:
+    if: github.ref == 'refs/heads/main' && inputs.mode != 'remove'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        shard: ${{ fromJSON(inputs.mode == 'write' && '[0,1,2,3,4,5]' || '[0]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu && pip install -q sentence-transformers==5.1.0 transformers==4.56.1
+      - name: 向量化
+        env:
+          MODE: ${{ inputs.mode }}
+          SETS: ${{ inputs.set == 'both' && 'daan-books ouyi' || inputs.set }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -eu
+          if [ "$SHARD" = 0 ]; then python3 scripts/build-index.py --probe; fi
+          if [ "$MODE" = write ]; then
+            for s in $SETS; do python3 scripts/build-index.py --set "$s" --local --shard "$SHARD/6"; done
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vectors-${{ matrix.shard }}
+          path: |
+            scripts/vectors.*.ndjson
+            scripts/probes.ndjson
+          retention-days: 3
+
   index:
-    if: github.ref == 'refs/heads/main'
+    needs: embed
+    if: github.ref == 'refs/heads/main' && !cancelled() && (needs.embed.result == 'success' || inputs.mode == 'remove')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -41,25 +78,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: 切块、向量化、写入
+      - uses: actions/download-artifact@v4
+        if: inputs.mode != 'remove'
+        with:
+          pattern: vectors-*
+          path: scripts
+          merge-multiple: true
+      - name: 切块、核对、写入
         env:
           MODE: ${{ inputs.mode }}
           SETS: ${{ inputs.set == 'both' && 'daan-books ouyi' || inputs.set }}
-          SF_KEY: ${{ secrets.SF_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_INDEX_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: '26421038b798983a846d930404453652'
         run: |
           set -eu
           for s in $SETS; do
             echo "::group::$s · $MODE"
-            if [ "$MODE" = write ]; then
-              # 先核对再花时间向量化：钥匙或模型不对，这里就停
-              python3 scripts/build-index.py --set "$s" --fts-only
-              node scripts/push-index.mjs check "$s"
-              python3 scripts/build-index.py --set "$s"
-            else
-              python3 scripts/build-index.py --set "$s" --fts-only
-            fi
+            python3 scripts/build-index.py --set "$s" --fts-only
             node scripts/push-index.mjs "$MODE" "$s"
             echo "::endgroup::"
           done
