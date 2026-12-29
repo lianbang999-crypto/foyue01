@@ -179,7 +179,7 @@ span.caret {   /* 只管答案里的打字光标；念佛页功课名旁的 svg 
 
 /* —— 开头：长卷插画 · 今日一问 · 常问 · 接着上次的 —— */
 .ask-art { display: none; }
-body[data-skin="jsl"] .ask-art { display: block; aspect-ratio: 390 / 136; max-height: 230px; background: #C1340F url("/img/jsl/lianbao.webp") center bottom / cover no-repeat; }
+body[data-skin="jsl"] .ask-art { display: block; aspect-ratio: 390 / 150; background: #C1340F url("/img/jsl/lianbao.webp") center bottom / cover no-repeat; }
 body[data-skin="jsl"] .ask-art.low { aspect-ratio: 390 / 96; margin: -16px -18px 16px; background-image: url("/img/jsl/lianbao-hills.webp"); }
 .ask-empty > :not(.ask-art) { margin-left: 18px; margin-right: 18px; }
 .ask-eyebrow { margin: 0 0 8px; font-size: 0.94rem; letter-spacing: 0.04em; color: var(--gold-text); }
@@ -302,7 +302,7 @@ body[data-skin="jsl"] .ask-art.low { aspect-ratio: 390 / 96; margin: -16px -18px
   .ex-body { padding: 16px 0 4px; }
   .ask-empty > :not(.ask-art) { margin-left: 0; margin-right: 0; }
   .ask-last { width: 100%; }
-  body[data-skin="jsl"] .ask-art { border-radius: 16px; background-position: center 78%; }
+  body[data-skin="jsl"] .ask-art { border-radius: 16px; }
   body[data-skin="jsl"] .ask-art.low { margin: -16px 0 16px; aspect-ratio: 680 / 110; }
 }
 @media (min-width: 1120px) {
