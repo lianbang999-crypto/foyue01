@@ -73,7 +73,7 @@ body[data-skin="jsl"] .art-banner {
 body[data-skin="jsl"] .art-home { aspect-ratio: 350 / 150; background-image: url("/img/art/home.webp"); }
 body[data-skin="jsl"] .art-live { aspect-ratio: 470 / 205; background-color: #F5DCB6; background-image: url("/img/art/live.webp"); margin-top: 8px; }
 body[data-skin="jsl"] .art-mine {
-  aspect-ratio: 390 / 120; background-color: #113556; background-image: url("/img/art/mine.webp");
+  aspect-ratio: 390 / 120; background-color: #113556; background-image: url("/img/art/mine.webp?v=2");
   margin: -8px -20px 10px; border-radius: 0;
 }
 body[data-skin="jsl"] .art-nianfo {
@@ -151,7 +151,7 @@ body[data-skin="jsl"] .reader .has-yw .yw { background: var(--card-solid); }
   /* 宽屏页首：另裁一版更宽的，高度封顶 */
   body[data-skin="jsl"] :is(.art-live, .art-mine, .art-nianfo) { aspect-ratio: auto; height: clamp(150px, 22vw, 256px); }
   body[data-skin="jsl"] .art-live { background-image: url("/img/art/live-w.webp"); background-position: 0 20%; }   /* 靠左：窄些时小鹿也在画里 */
-  body[data-skin="jsl"] .art-mine { background-image: url("/img/art/mine-w.webp"); background-position: 0 40%; }
+  body[data-skin="jsl"] .art-mine { background-image: url("/img/art/mine-w.webp?v=2"); background-position: 0 40%; }
   body[data-skin="jsl"] .art-nianfo { background-image: url("/img/art/nianfo-w.webp"); background-position: 50% 60%; height: clamp(150px, 22vw, 230px); max-width: 860px; margin: 0 auto 10px; }
 }
 @media (min-width: 1024px) {

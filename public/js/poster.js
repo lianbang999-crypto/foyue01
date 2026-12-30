@@ -40,7 +40,7 @@ const ART = {
   count: { src: 'poster-lian', cx: 512, w: 1024, y0: 440, y1: 820 },   // 一池白莲：与念佛页同一张
   live: { src: 'poster-chuan', cx: 512, w: 1024, y0: 270, y1: 640 },   // 青川双岸：与直播页同一张
 };
-const artSrc = (kind) => `/img/art/${ART[kind].src}.webp`;
+const artSrc = (kind) => `/img/art/${ART[kind].src}.webp?v=2`;
 // 各尺寸下插画占的高度（占全幅比例）
 const ART_H = {
   quote: { '9:16': 0.52, '4:5': 0.44, '1:1': 0.36 },

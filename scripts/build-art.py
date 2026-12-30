@@ -109,6 +109,8 @@ def yue_wide():
     g = sky(g, 1286)
     g[1292:1404] = up
     g = sky(g, 1290)
+    dark = mirror(yue[1350:1385, 985:1015], h, g.shape[1])   # 墨山的山脚接着往下斜，压在青山前面
+    g = blend(g, dark, soft([(-9, 1343), (0, 1349), (8, 1367), (20, 1384), (41, 1406), (-9, 1406)], h, g.shape[1], .7))
     t = sky(yue[:, 150:386].copy(), 1266)
     out = np.concatenate([yue, r[:, ::-1]], 1)
     out = join(out, g, 8)
