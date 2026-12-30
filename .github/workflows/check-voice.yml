@@ -1,0 +1,18 @@
+# 线上语音自检：朗读、语音转文字各试一句。只手动运行，不需要密钥，也不改动任何东西。
+name: 检查朗读与语音转文字
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [mic-server-asr]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng
+      - run: bash scripts/check-voice.sh
