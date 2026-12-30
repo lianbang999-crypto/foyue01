@@ -702,3 +702,9 @@ body[data-skin="jsl"][data-theme="jsl-night"] .nj-beads .bd.on.c2 { fill: #7FA3B
 @media (min-width: 1024px) {
   #view-home .g-hi::after { content: '\00a0·\00a0'; }
 }
+
+/* —— 莲宝语音提问：话筒等候态，与输入框上方那行提示（js/mic.js）—— */
+.ask-mic.busy { opacity: 0.55; }
+.ask-mic { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ask-mic-tip { margin-top: 0; margin-bottom: 8px; padding: 0 4px; font-size: 0.95rem; line-height: 1.6; color: var(--ink-2); }
+.ask-mic-tip[hidden] { display: none; }

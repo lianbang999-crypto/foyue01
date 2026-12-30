@@ -55,8 +55,11 @@ export default {
     if (url.pathname === '/api/tts') {
       return serveTts(request, env, ctx);
     }
+    if (url.pathname === '/api/asr') {
+      return serveAsr(request, env, url, ctx);
+    }
     if (url.pathname === '/api/cc') {
-      // 音频转文字（实时字幕）接口已关闭
+      // 讲经音频的实时字幕接口已关闭（语音提问转文字是另一条：/api/asr）
       return new Response('字幕功能已关闭', { status: 404 });
     }
     if (url.pathname === '/api/i18n') {
@@ -172,6 +175,113 @@ async function serveTts(request, env, ctx) {
   const headers = { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=604800' };
   if (ctx) ctx.waitUntil(caches.default.put(cacheKey, new Response(buf.slice(0), { headers })));
   return new Response(buf, { headers });
+}
+
+/* ================= 语音提问转文字 =================
+   POST /api/asr，正文就是一段录音（前端已统一成 16k 单声道 WAV，见 public/js/mic.js）→ { text }。
+   先用硅基流动 SenseVoice（免费档，与问道同一把 SILICONFLOW_API_KEY），不成再用 Workers AI 的 Whisper。
+   录音只在内存里过一遍，不存、不缓存，日志只记哪家、耗时与状态码，不记说了什么。 */
+
+const ASR_MAX = 2_200_000;     // 一分钟 16k 单声道 WAV 约 1.92 MB，略留余地
+const ASR_TYPES = { 'audio/wav': 'wav', 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3' };
+const ASR_ATTEMPT_MS = 15000;  // 每家最多等这么久；两家合计 30 秒，前端等 40 秒
+
+/** SenseVoice 会夹带语种情绪标记（<|zh|>）与表情符号；Whisper 时常给繁体。一律收拾成干净的简体。 */
+function tidySpeech(t) {
+  return toSimplified(String(t || '').replace(/<\|[^|]*\|>/g, '').replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, ''))
+    .replace(/\s+/g, ' ').trim().slice(0, 300);
+}
+
+function base64Of(buf) {
+  const u8 = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+const ASR = {
+  sf: {
+    ready: (env) => !!env.SILICONFLOW_API_KEY,
+    call: async (env, buf, type) => {
+      const form = new FormData();
+      form.append('model', env.SF_ASR_MODEL || 'FunAudioLLM/SenseVoiceSmall');
+      form.append('file', new Blob([buf], { type }), `q.${ASR_TYPES[type]}`);
+      // 不设 Content-Type：分隔串由 fetch 自己填
+      const r = await fetch(`${SF_BASE}/audio/transcriptions`, {
+        method: 'POST', headers: { Authorization: `Bearer ${env.SILICONFLOW_API_KEY}` }, body: form,
+        signal: AbortSignal.timeout(ASR_ATTEMPT_MS),
+      });
+      if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 160)}`);
+      return (await r.json()).text;
+    },
+  },
+  workersai: {
+    ready: (env) => !!env.AI,
+    call: async (env, buf) => (await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
+      audio: base64Of(buf), language: 'zh', vad_filter: true, condition_on_previous_text: false,
+      initial_prompt: '念佛往生，信愿行，阿弥陀佛，净土法门。',
+    })).text,
+  },
+};
+
+/** 自检：GET /api/asr 送一秒轻音给每一家，看通不通。只回状态，不回密钥与上游原话；结果缓存五分钟，刷不出用量。 */
+async function serveAsrCheck(env, ctx) {
+  const key = new Request('https://asr-check.bojingtai.internal/v1');
+  const hit = await caches.default.match(key);
+  if (hit) return hit;
+  const n = 16000;
+  const v = new DataView(new ArrayBuffer(44 + n * 2));
+  [0x52494646, 0, 0x57415645, 0x666d7420].forEach((w, i) => v.setUint32(i * 4, w));   // RIFF·WAVEfmt
+  v.setUint32(4, 36 + n * 2, true); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, n, true); v.setUint32(28, n * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  v.setUint32(36, 0x64617461); v.setUint32(40, n * 2, true);                          // data
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin(i / 6) * 3000, true);
+  const out = {};
+  await Promise.all(Object.keys(ASR).map(async (p) => {
+    if (!ASR[p].ready(env)) { out[p] = 'not configured'; return; }
+    const t0 = Date.now();
+    try { await within(ASR[p].call(env, v.buffer, 'audio/wav'), ASR_ATTEMPT_MS, 'asr'); out[p] = `ok ${Date.now() - t0}ms`; }
+    catch (e) { out[p] = /^\d{3}\b/.exec(e?.message || '')?.[0] || failLabel(e); }
+  }));
+  const res = json(out);
+  res.headers.set('Cache-Control', 'public, max-age=300');
+  ctx.waitUntil(caches.default.put(key, res.clone()));
+  return res;
+}
+
+async function serveAsr(request, env, url, ctx) {
+  if (request.method === 'GET') return serveAsrCheck(env, ctx);
+  if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
+  // 只给本站页面用：别站的网页借访客的浏览器来转，不收
+  const origin = request.headers.get('Origin');
+  if (origin && origin !== url.origin) return new Response('Forbidden', { status: 403 });
+  const type = (request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+  if (!ASR_TYPES[type]) return new Response('Unsupported Media Type', { status: 415 });
+  if (Number(request.headers.get('Content-Length')) > ASR_MAX) return new Response('录音太长', { status: 413 });
+  try {
+    if (env.ASR_RL) {
+      const { success } = await env.ASR_RL.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
+      if (!success) return new Response('语音转文字用得太频繁，请稍候再试', { status: 429 });
+    }
+  } catch { /* 限流器故障不阻断 */ }
+  const buf = await request.arrayBuffer();
+  if (buf.byteLength > ASR_MAX) return new Response('录音太长', { status: 413 });
+  if (buf.byteLength < 1000) return new Response('Bad Request', { status: 400 });
+
+  const ways = ['sf', 'workersai'].filter((p) => ASR[p].ready(env));
+  for (const p of ways) {
+    const t0 = Date.now();
+    try {
+      const text = tidySpeech(await within(ASR[p].call(env, buf, type), ASR_ATTEMPT_MS, 'asr'));
+      console.log(`[asr] ${p} ${Date.now() - t0}ms ok`);
+      return new Response(JSON.stringify({ text }), {
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
+    } catch (e) {
+      console.warn(`[asr] ${p} ${Date.now() - t0}ms ${failLabel(e)} ${String(e?.message || '').slice(0, 200)}`);
+    }
+  }
+  return new Response(ways.length ? '语音转文字服务暂不可用' : '语音转文字服务未配置', { status: ways.length ? 502 : 503 });
 }
 
 /* ================= 界面多语言（AI 翻译） =================

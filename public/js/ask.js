@@ -17,6 +17,7 @@ import { bjParts } from './station.js';
 import { announce } from './a11y.js';
 import { askWenchao } from './wenchao.js';
 import { isOy } from './oytext.js';
+import { bindMic } from './mic.js';
 
 /* ================= 状态 ================= */
 const LS_KEY = 'fy.chats';
@@ -843,38 +844,19 @@ async function askLib(libId, q, history, signal, onSources, onDelta) {
   return done0;
 }
 
-/* —— 语音提问（A8）：按住话筒说话，松开即把听写结果放进输入框（不自动发送，长辈可先看一眼）。
-   用浏览器自带的语音识别；不支持的浏览器（多数安卓 WebView、火狐）话筒不出现。 */
+/* —— 语音提问（A8）：录音与转文字见 js/mic.js。结果接在已写的字后面，不自动发送，长辈可先看一眼。 */
 export function initMic() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const btn = $('#askMic');
-  if (!SR || !btn) return;
-  btn.hidden = false;
-  let rec = null, base = '';
-  const stop = () => { try { rec?.stop(); } catch { /* 已停 */ } };
-  btn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    if (rec) return;
-    rec = new SR();
-    rec.lang = 'zh-CN';
-    rec.interimResults = true;
-    rec.continuous = true;
-    base = $('#askText').value;
-    btn.classList.add('on');
-    btn.setAttribute('aria-label', '正在听 · 松开结束');
-    rec.onresult = (ev) => {
-      let t = '';
-      for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript;
-      $('#askText').value = (base + t).slice(0, 300);
+  if (!btn) return;
+  bindMic(btn, {
+    tipBefore: btn.parentElement,
+    onText: (t) => {
+      const box = $('#askText');
+      box.value = (box.value + t).slice(0, 300);
       growInput();
       syncAskUI();
-    };
-    const end = () => { rec = null; btn.classList.remove('on'); btn.setAttribute('aria-label', '按住说话提问'); };
-    rec.onend = end;
-    rec.onerror = (ev) => { end(); if (ev.error === 'not-allowed') toast('没有话筒权限 · 可在浏览器设置里打开'); };
-    try { rec.start(); } catch { end(); }
+    },
   });
-  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, stop);
 }
 
 /** 重试：把那一则连同它在历史里的痕迹一并撤掉，再问一遍 */
