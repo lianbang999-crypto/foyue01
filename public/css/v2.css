@@ -368,10 +368,6 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
 }
 .ask-mic svg { width: 22px; height: 22px; }
 .ask-mic.on { background: var(--btn); color: var(--on-btn); animation: pulse 1.4s ease-in-out infinite; }
-.ask-mic.busy { opacity: 0.55; }
-.ask-mic { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.ask-mic-tip { margin: 0 4px 8px; font-size: 0.95rem; line-height: 1.6; color: var(--ink-2); }
-.ask-mic-tip[hidden] { display: none; }
 .ask-note { font-size: 0.8rem; color: var(--ink-cap); }
 
 /* —— 念佛：大按钮、补十声 / 撤销一声做成真按钮 —— */
@@ -729,3 +725,9 @@ body[data-skin="jsl"][data-theme="jsl-night"] .nj-beads .bd.on.c2 { fill: #7FA3B
 @media (min-width: 1024px) {
   #view-home .g-hi::after { content: '\00a0·\00a0'; }
 }
+
+/* —— 莲宝语音提问：话筒等候态，与输入框上方那行提示（js/mic.js）—— */
+.ask-mic.busy { opacity: 0.55; }
+.ask-mic { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ask-mic-tip { margin: 0 4px 8px; font-size: 0.95rem; line-height: 1.6; color: var(--ink-2); }
+.ask-mic-tip[hidden] { display: none; }

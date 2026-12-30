@@ -104,6 +104,7 @@ async function transcribe(body, type) {
 /** 给话筒钮接上录音。onText 收到转好的文字；tipBefore 是提示行要放在谁的上方。 */
 export function bindMic(btn, { tipBefore, onText }) {
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return;   // 录不了音的浏览器：话筒不出现
+  btn.setAttribute('aria-label', '语音提问');
   btn.hidden = false;
 
   const tip = document.createElement('p');

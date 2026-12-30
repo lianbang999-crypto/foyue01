@@ -49,12 +49,25 @@ test('不该收的不收：方法、格式、别站、过大、过小、太频�
   mute(t);
   t.mock.method(globalThis, 'fetch', () => { throw new Error('不该走到上游'); });
   const env = { SILICONFLOW_API_KEY: 'k' };
-  assert.equal((await post(env, { method: 'GET' })).status, 405);
+  assert.equal((await post(env, { method: 'PUT' })).status, 405);
   assert.equal((await post(env, { type: 'text/plain' })).status, 415);
   assert.equal((await post(env, { headers: { Origin: 'https://evil.example' } })).status, 403);
   assert.equal((await post(env, { body: wav(2_300_000) })).status, 413);
   assert.equal((await post(env, { body: wav(10) })).status, 400);
   assert.equal((await post({ ...env, ASR_RL: { limit: async () => ({ success: false }) } })).status, 429);
+});
+
+test('自检：GET 回两家通不通，不漏上游原话，且有缓存', async (t) => {
+  mute(t);
+  const store = new Map(); let calls = 0;
+  globalThis.caches = { default: { match: async (k) => store.get(k.url)?.clone(), put: async (k, v) => { store.set(k.url, v); } } };
+  t.after(() => { delete globalThis.caches; });
+  t.mock.method(globalThis, 'fetch', async () => { calls++; return new Response('secret detail', { status: 402 }); });
+  const env = { SILICONFLOW_API_KEY: 'k', AI: { run: async () => ({ text: '' }) } };
+  const a = await (await post(env, { method: 'GET' })).json();
+  assert.equal(a.sf, '402'); assert.match(a.workersai, /^ok/);
+  await post(env, { method: 'GET' });
+  assert.equal(calls, 1);
 });
 
 test('日志不记说了什么', async (t) => {

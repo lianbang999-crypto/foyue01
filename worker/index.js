@@ -55,7 +55,7 @@ export default {
       return serveTts(request, env, ctx);
     }
     if (url.pathname === '/api/asr') {
-      return serveAsr(request, env, url);
+      return serveAsr(request, env, url, ctx);
     }
     if (url.pathname === '/api/cc') {
       // 讲经音频的实时字幕接口已关闭（语音提问转文字是另一条：/api/asr）
@@ -223,7 +223,33 @@ const ASR = {
   },
 };
 
-async function serveAsr(request, env, url) {
+/** 自检：GET /api/asr 送一秒轻音给每一家，看通不通。只回状态，不回密钥与上游原话；结果缓存五分钟，刷不出用量。 */
+async function serveAsrCheck(env, ctx) {
+  const key = new Request('https://asr-check.bojingtai.internal/v1');
+  const hit = await caches.default.match(key);
+  if (hit) return hit;
+  const n = 16000;
+  const v = new DataView(new ArrayBuffer(44 + n * 2));
+  [0x52494646, 0, 0x57415645, 0x666d7420].forEach((w, i) => v.setUint32(i * 4, w));   // RIFF·WAVEfmt
+  v.setUint32(4, 36 + n * 2, true); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, n, true); v.setUint32(28, n * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  v.setUint32(36, 0x64617461); v.setUint32(40, n * 2, true);                          // data
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin(i / 6) * 3000, true);
+  const out = {};
+  await Promise.all(Object.keys(ASR).map(async (p) => {
+    if (!ASR[p].ready(env)) { out[p] = 'not configured'; return; }
+    const t0 = Date.now();
+    try { await within(ASR[p].call(env, v.buffer, 'audio/wav'), ASR_ATTEMPT_MS, 'asr'); out[p] = `ok ${Date.now() - t0}ms`; }
+    catch (e) { out[p] = /^\d{3}\b/.exec(e?.message || '')?.[0] || failLabel(e); }
+  }));
+  const res = json(out);
+  res.headers.set('Cache-Control', 'public, max-age=300');
+  ctx.waitUntil(caches.default.put(key, res.clone()));
+  return res;
+}
+
+async function serveAsr(request, env, url, ctx) {
+  if (request.method === 'GET') return serveAsrCheck(env, ctx);
   if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
   // 只给本站页面用：别站的网页借访客的浏览器来转，不收
   const origin = request.headers.get('Origin');
