@@ -139,10 +139,6 @@ body[data-skin="jsl"] .reader-bar { background: var(--bg); }
 body[data-skin="jsl"] .reader .p-orig, body[data-skin="jsl"] .reader .has-yw .yw { border-left-color: var(--c-zhusha); }
 body[data-skin="jsl"] .reader .has-yw .yw { background: var(--card-solid); }
 
-/* —— 莲宝 —— */
-body[data-skin="jsl"] .seal-q { background: var(--c-zhusha); }
-body[data-skin="jsl"] .ask-send { background: var(--btn); color: var(--on-btn); }
-
 /* —— 宽屏：侧栏底部山形带，顶部不再铺带 —— */
 @media (min-width: 600px) {
   body[data-skin="jsl"] .band-mount, body[data-skin="jsl"][data-view="home"] .band-mount {

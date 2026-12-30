@@ -134,3 +134,82 @@ test('same question, different library: separate cache; unknown library refused'
   assert.ok(b.sources[0].path.startsWith('oy'));
   assert.equal((await ask({ q: '念佛与参禅', lib: 'wenchao' })).status, 400);
 });
+
+/* ================= 佛经原文（r6） ================= */
+const JING4 = readFileSync(new URL('../public/text/jing/04.txt', import.meta.url), 'utf8');
+const bare = (t) => t.replace(/[^\p{Script=Han}]/gu, '');
+const ASKED = '《阿弥陀经》里讲“执持名号”的那段经文，原文是怎么说的？';   // 2026-12-29 线上答错的那一问
+
+test('asked for a sutra passage: the sutra itself is source 1, verbatim, labelled as sutra', async () => {
+  for (const [q, want] of [
+    [ASKED, '若一日．若二日．若三日．若四日．若五日．若六日．若七日．一心不乱'],
+    ['阿彌陀經「執持名號」的原文是什麼？', '执持名号．若一日'],
+    ['《阿弥陀经》说“执持名号，一心不乱”，散乱心多的人念佛也能往生吗？', '执持名号．若一日'],
+    ['弥陀经里不可以少善根福德因缘那段经文怎么说', '不可以少善根福德因缘．得生彼国'],
+    ['《念佛圆通章》里“都摄六根”的原文', '都摄六根．净念相继'],
+    ['《无量寿经》第十八愿“十方众生，至心信乐”原文', '至心信乐'],
+    ['《观经》“是心作佛，是心是佛”原文怎么说', '是心作佛'],
+  ]) {
+    const r = await ask({ q, vec: ['old-1'], kw: ['执持名号'] });
+    const s = r.sources[0];
+    assert.match(s.path, /^jing\//, q); assert.equal(s.kind, '佛经');
+    assert.ok(r.user.includes(want), q);
+    assert.match(r.user.split('\n')[1], /〔佛经原文/);
+    assert.match(r.system, /九、标〔佛经原文〕/);
+    const full = readFileSync(new URL('../public/text/' + s.path, import.meta.url), 'utf8');
+    assert.ok(bare(full).includes(bare(s.x)), q);
+    const p = await ask({ q, vec: ['old-1'], path: '/api/ask/passages' });
+    assert.match(p.json.passages[0].text, /^〔佛经原文/);
+  }
+});
+
+test('ordinary questions and questions about commentaries are not sent to the sutra', async () => {
+  for (const q of ['如何对治念佛时的昏沉散乱？', '《阿弥陀经要解》怎样讲信愿行？', '《往生论注》讲了什么？', '什么是信愿行三资粮？', '《观经四帖疏》原文怎么说']) {
+    const r = await ask({ q, vec: ['old-1'] });
+    assert.ok(r.sources.every((s) => !s.path.startsWith('jing/')), q);
+  }
+  const r = await ask({ q: '《阿弥陀经》“执持名号”原文', lib: 'oy', vec: ['oy01-01-003'] });
+  assert.ok(r.sources.every((s) => s.path.startsWith('oy')));
+});
+
+test('sutra passage still answers when search is down or nothing scores', async () => {
+  const down = await ask({ q: ASKED, kw: ['无此词语'], embed: () => new Response('busy', { status: 429 }) });
+  assert.equal(down.sources[0].path, 'jing/04.txt');
+  const low = await ask({ q: ASKED, vec: ['old-1'], score: 0.01 });
+  assert.equal(low.sources.length, 1);
+});
+
+test('a reordered or shortened sutra quotation is no longer reported as verified', async () => {
+  const say = async (gen, q = ASKED) => (await ask({ q, vec: ['old-1'], kw: ['执持名号'], gen })).done.verify;
+  // 线上当时的写法：把「一心不乱」提到「若一日……若七日」前头，又说「执持名号，一心不乱」就是原文
+  const live = await say('《阿弥陀经》的原文句为：“执持名号，一心不乱”[1]。经文说“执持名号，一心不乱，若一日……若七日”。');
+  assert.equal(live.faithful, false); assert.equal(live.sutraBad, 2);
+  assert.equal((await say('经文是「执持名号，若一日……若七日，一心不乱」[1]。')).faithful, true);
+  assert.equal((await say('经文：“闻说阿弥陀佛，执持名号，若一日，若二日，若三日，若四日，若五日，若六日，若七日，一心不乱。”[1]')).faithful, true);
+  assert.equal((await say('经文是「執持名號．若一日．若二日」[1]')).faithful, true);
+  assert.equal((await say('有一句“这一句话哪里都没有写过的”，要留心[1]。')).faithful, false);   // 没跟编号的长引文也核
+  assert.equal((await say('只要“信愿”具足即可[1]。')).quoteChecked, 0);
+});
+
+test('key sentences are verbatim, whole, and never the questioner or a mixed book as one voice', async () => {
+  const r = await ask({ q: ASKED, vec: ['old-1'], gen: '经文如上[1]。' });
+  assert.equal(r.done.best, 1);
+  assert.match(bare(r.done.keys[1]), /^舍利弗若有善男子.*若七日一心不乱其人临命终时/);
+  assert.ok(bare(JING4).includes(bare(r.done.keys[1])));
+  for (const id of ['s39-05-000', 's40-02-001', 's41-05-001', 's45-02-000'].filter((x) => byId.has(x))) {
+    const a = await ask({ q: '念佛怎样具足信愿', kw: ['无此词语'], vec: [id], gen: '要具足信愿念佛[1]。' });
+    const k = a.done.keys[1];
+    if (k) assert.ok(byId.get(id).text.includes(k.slice(0, 20)), id);
+    if (/^s(39|41)/.test(id)) assert.equal(a.done.best, 0);
+  }
+  const oy = await ask({ q: '什么是信愿', lib: 'oy', kw: ['无此词语'], vec: ['oy01-01-003'], gen: '信願為要[1]。' });
+  if (oy.done.keys[1]) assert.ok(byId.get('oy01-01-003').text.includes(oy.done.keys[1].slice(0, 12)));
+});
+
+test('蕅益大师文库: Simplified question gets Simplified prose, quotations stay as printed', async () => {
+  const gen = '大師說「信願持名，為正行」，這裏講的是《彌陀要解》的意思，乾坤不變[1]。';
+  const s = await ask({ q: '什么是信愿持名', lib: 'oy', kw: ['无此词语'], vec: ['oy01-01-003'], gen });
+  assert.equal(s.answer, '大师说「信願持名，為正行」，这里讲的是《彌陀要解》的意思，乾坤不变[1]。');
+  const t = await ask({ q: '什麼是信願持名', lib: 'oy', kw: ['无此词语'], vec: ['oy01-01-003'], gen });
+  assert.equal(t.answer, gen);
+});

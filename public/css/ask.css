@@ -2,14 +2,11 @@
    由 style.css 按板块拆出。**加载顺序即层叠顺序**，index.html 里这些
    <link> 的先后不可调换，也不可漏 —— 后面的规则依赖覆盖前面的。 */
 
-/* —— 这一页 2026-09 重做 ——
-   上一版把聊天软件的皮去掉「退回纸上」，但留下四处不顺：输入框排在对话之后、
-   答完要划到页底才能追问；借用整页滚动，与顶栏底栏播放条挤在一起；空态一整屏空白；
-   出处只剩尾巴上一行标题。这一版改成「一座专门的堂」：
-   · 独占整屏：自己的顶栏、自己的会话卷、停靠在底的输入框（同莲友共修群 #chatRoom）
-   · 语录体例：一枚朱砂「问」印、一枚泥金「答」印，取代气泡与头像；问是每一则的题眼
-   · 出处第一等：答毕列出处卡（系列 · 篇名 · 一行摘录），桌面上占一整条右栏
-   全站的纸墨语汇不变：素底、界栏、泥金，朱砂只给可点的与正在进行的。 */
+/* 2026-09 立的骨架仍在：独占整屏、自己的顶栏与会话卷、停靠在底的输入框（同莲友共修群 #chatRoom）。
+   2026-12-29 改版（稿：项目资料夹 莲宝聊天設計/）：
+   · 一答先给结论，再给一段原文，其余分节收起；谁说的话各标各的名
+   · 正文 18px 起（随「我的 → 字号」放大），可点处至少 44px 高，按钮都写字
+   · 开头用九色鹿长卷，与首页是一个站；插画只作插画，上面不压按钮 */
 
 /* —— 外壳 ——
    z-index 压在底部导航（20）之上、播放器（30）之下：播放中的停靠条仍在，只是移到输入框上方。 */
@@ -25,6 +22,7 @@ body[data-view="wenda"] #mini.collapsed { bottom: max(12px, env(safe-area-inset-
 body[data-view="wenda"][data-mode="od"] .ask-dock { padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
 
 /* —— 顶栏：返回 · 问法 · 往问 / 新问 —— */
+.ask-top button { white-space: nowrap; }
 .ask-top {
   flex: none; width: 100%; max-width: 1040px; margin: 0 auto;
   display: grid; grid-template-columns: 44px 1fr auto; align-items: center;
@@ -50,201 +48,216 @@ body[data-view="wenda"][data-mode="od"] .ask-dock { padding-bottom: calc(82px + 
 /* —— 会话卷 + 停靠输入 —— */
 .ask-body { flex: 1; min-height: 0; display: flex; width: 100%; max-width: 1040px; margin: 0 auto; }
 .ask-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.ask-log { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 18px 22px; -webkit-overflow-scrolling: touch; }
-.ask-dock { flex: none; padding: 8px 12px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.ask-log { flex: 1; min-height: 0; overflow-y: auto; padding: 0 0 22px; -webkit-overflow-scrolling: touch; }
+.ask-dock { flex: none; padding: 7px 12px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .ask-rail { display: none; }
 
-/* —— 一则问答：语录体例 ——
-   每一则用一道泥金界栏隔开；问印在前、答印在后。 */
-.ex + .ex { margin-top: 34px; padding-top: 28px; border-top: 1px solid var(--gold-line); }
+/* —— 谁说的话，一眼分清 ——
+   佛经石青、祖师赭、法师石绿，都是实底；莲宝整理（AI）只用朱砂空心框，不与原文争位。 */
+.lb-who { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; font-size: 0.88rem; line-height: 1.4; color: var(--ink-cap); }
+.lb-who > b { font-size: 1.06rem; font-weight: 600; color: var(--ink); }
+.lb-who > em { font-style: normal; margin-left: auto; }
+.k { flex: none; padding: 0 8px; border-radius: 5px; font-size: 0.88rem; line-height: 1.65; color: #FCF8F0; white-space: nowrap; }
+.k-shi { background: #266852; }
+.k-zu { background: #8A4A0E; }
+.k-jing { background: #3D5768; }
+.k-x { background: var(--ink-3); color: var(--bg); }
+.k-ai { padding: 0 7px; line-height: 1.5; border: 1.5px solid var(--accent); color: var(--accent); }
+
+/* —— 一则问答 —— */
+.ex + .ex { margin-top: 26px; }
 /* 新问答落纸：淡入 + 抬一指高。只给新插入的那一则 —— 恢复往问时若逐则播，几则各自淡入反成一阵闪 */
 .ex-new { animation: exIn var(--t-3) var(--e-out) backwards; }
 @keyframes exIn { from { opacity: 0; transform: translateY(8px); } }
-.ex-q, .ex-a { display: flex; gap: 12px; align-items: flex-start; }
-.ex-a { margin-top: 14px; }
-/* 问是每一则的题眼：同字号、加重。多则问答时靠它找到每一则的起点 */
-.ex-q p { flex: 1; min-width: 0; margin: 0; font-size: 1.02rem; font-weight: 600; line-height: 1.7; color: var(--ink); }
-.ex-body { flex: 1; min-width: 0; }
-/* 印：22px 见方，微不对称圆角仿刻印。问用朱砂满底（白文），答用泥金描边（朱文）——
-   答不用朱砂：它是 AI 依讲记的转述，不该比法师的原文（出处）更亮 */
-.seal {
-  flex: none; width: 22px; height: 22px; margin-top: 3px;
-  display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 4px 5px 4px 5px; font-size: 12.5px; font-weight: 600; line-height: 1;
-}
-.seal-q { background: var(--accent); color: var(--on-accent); }
-.seal-a { margin-top: 4px; border: 1px solid var(--gold-text); color: var(--gold-text); }
+/* 问是每一则的题眼：一条底色带，多则问答时靠它找到每一则的起点 */
+.ex-q { display: flex; gap: 11px; align-items: flex-start; padding: 13px 18px; background: var(--sunken); }
+.ex-q p { flex: 1; min-width: 0; margin: 0; font-size: 1.12rem; font-weight: 600; line-height: 1.55; color: var(--ink); overflow-wrap: anywhere; }
+.ex-q .seal { display: flex; width: 28px; height: 28px; margin-top: 3px; border-radius: 6px; font-size: 1rem; font-weight: 400; line-height: 1; }
+.ex-body { padding: 16px 18px 4px; }
 
-/* 答：直接落纸，行距同阅读器；小标题与要点是三期放开提示词后才会出现的东西，渲染先支持起来 */
-.a-text p { margin: 0 0 0.85em; font-size: 0.96rem; line-height: 1.95; text-align: justify; color: var(--ink); }
+/* 结论：第一眼看到的就是它 */
+.a-lead { margin: 8px 0 0; font-size: 1.22rem; font-weight: 600; line-height: 1.7; color: var(--ink); text-wrap: pretty; }
+.a-text { margin-top: 10px; }
+.a-text p { margin: 0 0 0.7em; font-size: 1.06rem; line-height: 1.8; color: var(--ink); }
 .a-text > :last-child { margin-bottom: 0; }
-.a-text h4 { margin: 14px 0 6px; font-size: 0.98rem; font-weight: 600; letter-spacing: 0.04em; color: var(--ink); }
-.a-text h4:first-child { margin-top: 0; }
-.a-text ol, .a-text ul { margin: 0 0 0.85em; padding-left: 1.4em; font-size: 0.96rem; line-height: 1.9; color: var(--ink); }
-.a-text li { margin: 2px 0; }
+.a-text ol, .a-text ul { margin: 0 0 0.7em; padding-left: 1.5em; font-size: 1.06rem; line-height: 1.8; color: var(--ink); }
+.a-text li { margin: 0 0 9px; padding-left: 2px; }
 .a-text li::marker { color: var(--accent); }
 .a-text strong { font-weight: 600; }
-/* 「检索中 …」原用全站通用的 pulse（1 → 0.25），幅度太大读作闪烁、像出错。
-   改成自家的浅呼吸，只在 0.55–0.9 间起伏，是「在想」不是「坏了」。 */
-.thinking { margin: 0; font-size: 0.92rem; line-height: 1.9; color: var(--ink-3); animation: thinkBreath 2s var(--e-io) infinite; }
-.thinking b { font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-@keyframes thinkBreath { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.9; } }
+/* 分节：平时只露节名，点一下展开 */
+.a-sec { margin-top: 0; border-top: 1px solid var(--line); }
+.lb-orig + .a-sec, .a-lead + .a-sec, .a-text + .a-sec { margin-top: 14px; }
+.a-sec summary { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; cursor: pointer; list-style: none; }
+.a-sec summary::-webkit-details-marker { display: none; }
+.a-sec summary b { flex: 1; min-width: 0; font-size: 1.12rem; font-weight: 600; line-height: 1.5; }
+.a-sec summary span { flex: none; font-size: 0.94rem; color: var(--link); }
+.a-sec[open] .sec-m, .a-sec:not([open]) .sec-l { display: none; }
+.a-sec .a-text { margin: 0 0 10px; }
+.a-end { padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* 原文卡：原话在这一张卡里，与莲宝整理分开放 */
+.lb-orig { margin-top: 14px; padding: 13px 16px; background: var(--card-solid); border: 1px solid var(--line); border-radius: 14px; }
+.lb-t { margin: 7px 0 3px; font-size: 1.12rem; line-height: 1.75; color: var(--ink); overflow-wrap: anywhere; }
+.lb-t mark { background: rgba(var(--accent-rgb), 0.17); color: inherit; border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.lb-s { margin: 0; font-size: 0.94rem; line-height: 1.5; color: var(--ink-cap); }
+.lb-row { display: flex; margin: 9px 0 -13px; border-top: 1px solid var(--line); }
+.lb-row button { flex: 1; min-height: 48px; padding: 4px 2px; background: none; border: 0; font-family: var(--serif); font-size: 1rem; color: var(--link); cursor: pointer; }
+.lb-row button + button { border-left: 1px solid var(--line); }
+
+/* 等的时候：做到哪一步看得见 */
+.steps p { display: flex; align-items: center; gap: 12px; margin: 0; padding: 7px 0; font-size: 1.12rem; line-height: 1.5; }
+.steps i { flex: none; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); }
+.steps .ok i { background: var(--btn); border-color: var(--btn); color: var(--on-btn); }
+.steps .now i { border-color: var(--accent); }
+.steps .now i::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: thinkBreath 1.8s var(--e-io) infinite; }
+@keyframes thinkBreath { 0%, 100% { opacity: 0.35; transform: scale(0.8); } 50% { opacity: 1; transform: none; } }
+.found { margin-top: 4px; padding: 4px 16px; background: var(--card-solid); border: 1px solid var(--line); border-radius: 14px; }
+.found p { margin: 0; padding: 9px 0; font-size: 1rem; line-height: 1.5; border-bottom: 1px solid var(--line); }
+.found p:last-child { border-bottom: 0; }
 /* 作答中：末尾一道朱砂笔锋，像笔停在纸上 */
 span.caret {   /* 只管答案里的打字光标；念佛页功课名旁的 svg 也叫 caret，别染成方块 */
   display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -0.15em;
   background: var(--accent); animation: caretBlink 1s steps(2, start) infinite;
 }
 @keyframes caretBlink { to { visibility: hidden; } }
-/* 引用角标：行内 17px 的方章，视觉上不能再大，但热区要够 —— 用伪元素向外撑到约 33px，不占排版位置 */
+
+/* 出处小钮：几个编号并成一枚，字够大、手指点得准（上下用伪元素撑到 40px，不占排版位置） */
 .cite {
-  position: relative;
-  display: inline-flex; align-items: center; justify-content: center;
-  min-width: 17px; height: 17px; padding: 0 3px; margin: 0 2px;
-  border-radius: 5px; border: 1px solid var(--accent-soft);
-  background: var(--accent-wash); color: var(--accent);
-  font-size: 0.68rem; font-family: var(--serif); line-height: 1; cursor: pointer;
-  vertical-align: 0.15em;
+  position: relative; display: inline-block; margin: 0 0 0 5px; padding: 0 9px; border: 0; border-radius: 1em;
+  background: var(--soft); color: var(--link); font-family: var(--serif); font-size: 0.88rem; font-weight: 400; line-height: 1.7; white-space: nowrap; cursor: pointer;
 }
-.cite::after { content: ''; position: absolute; inset: -8px -6px; }
+.cite::after { content: ''; position: absolute; inset: -8px -3px; }
 
-/* —— 出处卡：系列 · 篇名 · 一行摘录 ——
-   被引用的在前，其余折叠。序号用泥金数字，不套方框 —— 清单里的序号本已有次第，
-   再描个框就成了第二种「可点的方章」，与正文里的引用角标语汇撞车。 */
-.srcs { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--gold-line); }
-.srcs-h { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; font-size: 0.72rem; letter-spacing: 0.12em; color: var(--gold-text); }
-.srcs-h b { font-weight: 600; font-variant-numeric: tabular-nums; }
-.srcs-h small { margin-left: auto; font-size: 0.7rem; letter-spacing: 0.04em; color: var(--ink-3); }
+/* —— 出处：按谁说的分组 —— */
+.srcs { margin-top: 18px; }
+.src-g + .src-g { margin-top: 14px; }
 .src {
-  display: grid; grid-template-columns: 16px 1fr; column-gap: 8px; row-gap: 1px;
-  width: 100%; padding: 8px 0 9px;
-  font-family: var(--serif); background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
-  text-align: left; color: var(--ink); cursor: pointer;
-  transition: color var(--t-2) var(--e-out), background var(--t-2) var(--e-out);
+  display: flex; gap: 10px; width: 100%; padding: 10px 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+  font-family: var(--serif); text-align: left; color: var(--ink); cursor: pointer; transition: background var(--t-2) var(--e-out);
 }
-.srcs .src:last-child, .srcs-rest .src:last-child { border-bottom: 0; }
-.src-n { padding-top: 4px; font-size: 0.72rem; line-height: 1; color: var(--gold-text); font-variant-numeric: tabular-nums; }
-.src-t { font-size: 0.84rem; line-height: 1.55; }
-.src-t i { font-style: normal; color: var(--ink-3); }
-.src-x {
-  grid-column: 2; font-size: 0.76rem; line-height: 1.55; color: var(--ink-3);
-  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical;
-}
-.src.hi { color: var(--accent); background: var(--accent-wash); }
-@media (hover: hover) and (pointer: fine) { .src:hover { color: var(--accent); } }
-.srcs-rest[hidden] { display: none; }
-.srcs-more {
-  display: block; width: 100%; padding: 8px 0 0; background: none; border: 0;
-  font-family: var(--serif); font-size: 0.78rem; letter-spacing: 0.08em; color: var(--ink-3); text-align: left; cursor: pointer;
-}
+.src-n { flex: none; min-width: 1em; font-size: 1rem; line-height: 1.5; color: var(--gold-text); font-variant-numeric: tabular-nums; }
+.src-t { flex: 1; min-width: 0; font-size: 1.06rem; line-height: 1.45; }
+.src-t small { margin-top: 2px; font-size: 0.94rem; line-height: 1.5; color: var(--ink-cap); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.src.hi { background: var(--accent-wash); }
+.srcs:not(.all) .src-r { display: none; }
+.srcs-more { min-height: 46px; padding: 0; background: none; border: 0; font-family: var(--serif); font-size: 1rem; color: var(--link); cursor: pointer; }
 
-/* —— 引用核验徽标 ——
+/* —— 引用核验 ——
    摆在出处与操作行之间，一行小字。不做成醒目的绿标或红标：
    它是给人一个「可核对到什么程度」的交代，不是给回答打分。 */
-.ans-verify {
-  display: inline-flex; align-items: center; gap: 5px;
-  margin-top: 12px; font-size: 0.74rem; letter-spacing: 0.04em; line-height: 1.4;
-  color: var(--ink-3);
-}
-.ans-verify svg { flex: 0 0 auto; opacity: 0.85; }
+.ans-verify { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 0.88rem; line-height: 1.5; color: var(--ink-cap); }
+.ans-verify svg { flex: none; }
 .ans-verify.warn { color: var(--accent); }
-/* 回答操作行：纯图标（复制 / 朗读 / 有益 / 答偏了 / 分享），38px 热区 */
-.ans-acts { display: flex; gap: 2px; margin: 6px 0 0 -10px; }
+/* 操作：都写字 */
+.ans-acts { display: flex; gap: 8px; margin-top: 12px; }
 .ans-acts button {
-  width: 38px; height: 38px; padding: 0; display: flex; align-items: center; justify-content: center;
-  background: transparent; border: 0; border-radius: 10px; color: var(--ink-3); cursor: pointer;
-  transition: color var(--t-2) var(--e-out), background var(--t-2) var(--e-out);
+  flex: 1; min-width: 0; min-height: 52px; padding: 4px; display: flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1.5px solid var(--link); border-radius: 14px; background: var(--card-solid); color: var(--link);
+  font-family: var(--serif); font-size: 1.06rem; white-space: nowrap; cursor: pointer;
 }
-.ans-acts button svg { width: 17px; height: 17px; }
-.ans-acts button:active, .ans-acts button.on { color: var(--accent); background: var(--accent-wash); }
+.ans-acts .pri { flex: 1.25; background: var(--btn); border-color: var(--btn); color: var(--on-btn); }
+.ans-acts .i { display: flex; }
+.ans-acts svg { width: 20px; height: 20px; }
+.ans-acts button.on { background: var(--soft); }
+.ans-fb { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: 0.94rem; color: var(--ink-cap); }
+.ans-fb span { flex: 1 1 9em; }
+.ans-fb button { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 22px; background: var(--card-solid); color: var(--ink); font-family: var(--serif); font-size: 0.94rem; cursor: pointer; }
+.ans-fb button.on { border-color: var(--link); background: var(--soft); color: var(--link); }
+.ex:not(:last-child) .near { display: none; }   /* 相近的问答只跟着最近一答 */
 
-/* 护栏定句（未找到 / 检索不可用）：泥金「答」印照旧，定句后给两枚去路，不列出处不给操作行 */
-.ask-refuse p { margin: 0 0 0.5em; font-size: 0.96rem; line-height: 1.95; color: var(--ink); }
-.ask-refuse .hint { font-size: 0.88rem; color: var(--ink-3); }
-.ask-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.ask-chip {
-  padding: 7px 14px; font-family: var(--serif); font-size: 0.84rem; letter-spacing: 0.06em;
-  color: var(--accent); background: transparent; border: 1px solid var(--accent-soft); border-radius: 999px; cursor: pointer;
+/* 大按钮、说明 */
+.lb-big {
+  display: block; width: 100%; min-height: 54px; margin-top: 12px; padding: 6px 12px; border: 1.5px solid var(--btn); border-radius: 16px;
+  background: var(--btn); color: var(--on-btn); font-family: var(--serif); font-size: 1.12rem; text-align: center; cursor: pointer;
 }
-.ask-chip:active { background: var(--accent-wash); }
-.chat-retry {
-  font-family: var(--serif); background: transparent; border: 0; padding: 2px 0;
-  color: var(--accent); font-size: 0.78rem; letter-spacing: 0.1em; cursor: pointer; margin-top: 6px;
-}
+.lb-big.ln { background: var(--card-solid); border-color: var(--link); color: var(--link); }
+.lb-sub { margin: 6px 0 0; font-size: 1.02rem; line-height: 1.7; color: var(--ink-2); }
+.lb-tip { margin: 10px 0 0; font-size: 0.94rem; line-height: 1.6; color: var(--ink-cap); }
+.lb-tip.mid { text-align: center; }
+.lb-two { display: flex; gap: 10px; }
+.lb-two > [hidden] { display: none; }
 
-/* —— 空态：请益引言 · 今日一问 · 常问 · 往问 —— */
-.ask-eyebrow { margin: 0 0 8px; font-size: 0.72rem; letter-spacing: 0.14em; color: var(--gold-text); }
-.ask-lead { margin: 6px 0 0; font-size: 0.98rem; line-height: 1.9; color: var(--ink-2); }
-.ask-lead b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-/* 今日一问：与首页「正在播出」同一套卡语汇（朱砂左缘 + 6/14 圆角） */
-.ask-today {
-  margin: 24px 0 8px; padding: 13px 16px 12px;
-  background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--accent);
-  border-radius: 6px 14px 14px 6px;
+/* —— 开头：一池白莲插画 · 今日一问 · 常问 · 接着上次的 —— */
+.ask-art { display: none; }
+body[data-skin="jsl"] .ask-art { display: block; aspect-ratio: 390 / 150; background: #034226 url("/img/art/lianbao.webp") center bottom / cover no-repeat; }
+body[data-skin="jsl"] .ask-art.low { aspect-ratio: 390 / 96; margin: -16px -18px 16px; background-image: url("/img/art/lianbao-low.webp"); }
+.ask-empty > :not(.ask-art) { margin-left: 18px; margin-right: 18px; }
+.ask-eyebrow { margin: 0 0 8px; font-size: 0.94rem; letter-spacing: 0.04em; color: var(--gold-text); }
+.ask-h { margin-top: 14px; margin-bottom: 0; font-size: 1.58rem; font-weight: 600; line-height: 1.35; }
+.ask-lead { margin-top: 3px; margin-bottom: 0; font-size: 1rem; line-height: 1.6; color: var(--ink-2); }
+.ask-today { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 14px 12px 16px; background: var(--card-solid); border: 1px solid var(--line); border-radius: 14px; }
+.ask-today > div { flex: 1; min-width: 0; }
+.ask-today small { display: block; font-size: 0.88rem; line-height: 1.5; color: var(--gold-text); }
+.ask-today b { display: block; font-size: 1.15rem; font-weight: 600; line-height: 1.5; }
+.ask-today button { flex: none; min-height: 46px; padding: 0 18px; border: 0; border-radius: 23px; background: var(--btn); color: var(--on-btn); font-family: var(--serif); font-size: 1rem; cursor: pointer; }
+.ask-lab { display: flex; align-items: center; justify-content: space-between; min-height: 40px; margin: 12px 0 0; font-size: 0.94rem; letter-spacing: 0.04em; color: var(--gold-text); }
+.ask-lab button { min-height: 44px; padding: 0 0 0 16px; border: 0; background: none; font-family: var(--serif); font-size: 0.94rem; color: var(--link); cursor: pointer; }
+.ask-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+  font-family: var(--serif); font-size: 1.06rem; line-height: 1.5; text-align: left; color: var(--ink); cursor: pointer;
 }
-.ask-today .ask-eyebrow { margin-bottom: 4px; }
-.today-q {
-  display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 12px;
-  padding: 0; background: none; border: 0; font-family: var(--serif); text-align: left; color: var(--ink); cursor: pointer;
-}
-.today-q span { font-size: 1rem; font-weight: 600; line-height: 1.6; }
-.today-q em { flex: none; font-style: normal; font-size: 0.8rem; letter-spacing: 0.06em; color: var(--accent); }
-.today-q:active span { color: var(--accent); }
-@media (hover: hover) and (pointer: fine) { .today-q:hover span { color: var(--accent); } }
-.today-n { margin: 6px 0 0; font-size: 0.7rem; letter-spacing: 0.04em; color: var(--ink-3); }
-.ask-group { margin-top: 22px; }
-/* 引导问题与往问条目：竖排一列，与文库篇目（.ep-list）同一套语汇；行首一枚泥金栏目眉标 */
-.ask-starter {
-  display: flex; width: 100%; align-items: baseline; gap: 10px; padding: 13px 2px;
-  background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
-  font-family: var(--serif); font-size: 0.95rem; line-height: 1.6; color: var(--ink-2); text-align: left; cursor: pointer;
-}
-.ask-starter:last-of-type { border-bottom: 0; }
-.ask-starter i { flex: none; width: 2.6em; font-style: normal; font-size: 0.7rem; letter-spacing: 0.12em; color: var(--gold-text); }
-.ask-starter i.dt { width: auto; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
-.ask-starter:active { color: var(--accent); }
-@media (hover: hover) and (pointer: fine) { .ask-starter:hover { color: var(--accent); } }
-.ask-more {
-  padding: 10px 2px 0; background: none; border: 0;
-  font-family: var(--serif); font-size: 0.8rem; letter-spacing: 0.08em; color: var(--accent); cursor: pointer;
+.ask-row span { flex: 1; min-width: 0; }
+.ask-row i { flex: none; font-style: normal; color: var(--link); }
+.ask-last { display: block; width: calc(100% - 36px); margin-top: 16px; padding: 10px 14px; border: 0; border-radius: 12px; background: var(--sunken); font-family: var(--serif); font-size: 1rem; line-height: 1.45; text-align: left; color: var(--ink); cursor: pointer; }
+.ask-last small { display: block; font-size: 0.88rem; color: var(--ink-cap); }
+@media (hover: hover) and (pointer: fine) {
+  .ask-row:hover, .ask-last:hover, .src:hover .src-t > span { color: var(--link); }
 }
 
-/* —— 停靠输入 ——
-   空着的时候发送键不占强调位：此刻该被看见的是那几条引导问题，不是一个待命的按钮。 */
+/* —— 停靠输入 —— */
+.ask-dk { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 7px; }
+.ask-bsel {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px 0 8px; border: 0; border-radius: 22px;
+  background: var(--soft); color: var(--link); font-family: var(--serif); font-size: 0.94rem; white-space: nowrap; cursor: pointer;
+}
+.ask-bsel i { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--btn); color: var(--on-btn); font-style: normal; font-size: 0.82rem; }
+.ask-bsel svg { width: 15px; height: 15px; }
+.ask-note { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 0.82rem; line-height: 1.35; text-align: right; color: var(--ink-cap); }
 .ask-composer {
-  display: flex; align-items: flex-end; gap: 6px;
-  padding: 5px 5px 5px 16px;
-  background: var(--card); border: 1px solid var(--line); border-radius: 24px;
+  display: flex; align-items: flex-end; gap: 6px; padding: 5px; background: var(--card-solid); border: 1.5px solid var(--line); border-radius: 28px;
   transition: border-color var(--t-2) var(--e-out);
 }
-.ask-composer:focus-within { border-color: var(--accent-soft); }
+.ask-composer:focus-within { border-color: var(--link); }
 .ask-composer textarea {
-  flex: 1; min-width: 0; padding: 8px 0;
-  font-family: var(--serif); font-size: 0.96rem; line-height: 1.6; color: var(--ink);
+  flex: 1; min-width: 0; padding: 9px 4px 9px 12px; font-family: var(--serif); font-size: 1.06rem; line-height: 1.6; color: var(--ink);
   background: transparent; border: 0; outline: none; resize: none; max-height: 120px;
 }
+.ask-mic:not([hidden]) + textarea { padding-left: 4px; }
 .ask-composer textarea::placeholder { color: var(--ink-3); }
+/* 空着的时候发送键不占强调位：此刻该被看见的是那几条引导问题，不是一个待命的按钮。 */
 .ask-send {
-  flex: none; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;
-  background: var(--accent); color: var(--on-accent); border: 0; border-radius: 50%; cursor: pointer;
-  transition: transform var(--t-1) var(--e-press), background var(--t-2) var(--e-out), color var(--t-2) var(--e-out);
+  flex: none; min-height: 46px; padding: 0 18px; border: 1.5px solid transparent; border-radius: 23px; background: var(--btn); color: var(--on-btn);
+  font-family: var(--serif); font-size: 1rem; white-space: nowrap; cursor: pointer;
 }
-.ask-send:not(:disabled):active { transform: scale(0.93); }
-.ask-send:disabled { background: transparent; color: var(--ink-3); cursor: default; }
-.ask-send svg { width: 20px; height: 20px; }
-.ask-send .ic-stop { display: none; }
-.ask-send.stop .ic-send { display: none; }
-.ask-send.stop .ic-stop { display: block; }
-.ask-note { margin: 7px 0 0; text-align: center; font-size: 0.68rem; letter-spacing: 0.04em; color: var(--ink-3); }
+.ask-send:disabled { background: var(--sunken); color: var(--ink-3); cursor: default; }
+.ask-send.stop { background: var(--card-solid); border-color: var(--accent); color: var(--accent); }
 /* 「我的」页也用这一行小字（数据只存本机 …） */
 .ai-note { color: var(--ink-3); font-size: 0.72rem; margin-top: 10px; letter-spacing: 0.04em; text-align: center; }
 
-/* —— 出处抽屉（复用念佛弹层 #cntSheet） —— */
-.cite-src { color: var(--accent); font-size: 0.82rem; letter-spacing: 0.06em; margin-bottom: 10px; }
-.cite-x {
-  color: var(--ink); font-size: 0.92rem; line-height: 2; text-align: justify;
-  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-  padding: 14px 16px; margin-bottom: 14px;
+/* —— 抽屉里：依据 · 出处 · 分享 —— */
+.bs-opt {
+  display: flex; align-items: center; gap: 13px; width: 100%; margin-top: 9px; padding: 11px 15px; border: 1.5px solid var(--line); border-radius: 14px;
+  background: var(--card-solid); color: var(--ink); font-family: var(--serif); text-align: left; cursor: pointer;
 }
+.bs-opt i { flex: none; width: 24px; height: 24px; border: 2px solid var(--ink-3); border-radius: 50%; }
+.bs-opt.on { border-color: var(--link); background: var(--soft); }
+.bs-opt.on i { border: 7px solid var(--btn); }
+.bs-opt b { display: block; font-size: 1.12rem; font-weight: 600; line-height: 1.4; }
+.bs-opt small { display: block; font-size: 0.94rem; line-height: 1.5; color: var(--ink-cap); }
+.lb-cite { margin-top: 0; }
+.lb-cite .lb-s { margin-top: 5px; font-size: 1.06rem; color: var(--ink); }
+.lb-pg { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 0.94rem; color: var(--ink-cap); }
+.lb-pg button { min-height: 46px; padding: 0 8px; border: 0; background: none; font-family: var(--serif); font-size: 1rem; color: var(--link); cursor: pointer; }
+.lb-seg { display: flex; padding: 4px; border-radius: 14px; background: var(--sunken); }
+.lb-seg button { flex: 1; min-width: 0; min-height: 46px; padding: 2px; border: 1.5px solid transparent; border-radius: 11px; background: none; font-family: var(--serif); font-size: 1.02rem; color: var(--ink-2); cursor: pointer; }
+.lb-seg .on { background: var(--card-solid); border-color: var(--accent); color: var(--accent); }
+.lb-pv { position: relative; height: min(46vh, 400px); margin-top: 12px; text-align: center; }
+.lb-pv img { height: 100%; width: auto; max-width: 100%; object-fit: contain; border-radius: 6px; }
+.lb-pv.long { overflow-y: auto; }
+.lb-pv.long img { height: auto; width: min(290px, 100%); }
+.lb-pv.busy img { visibility: hidden; }
+.lb-pv.busy::after { content: '正在画海报'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--sunken); color: var(--ink-cap); }
+
 /* —— 往问抽屉与桌面右栏 —— */
 .hist-d { margin: 14px 0 0; }
 .hist-i {
@@ -253,8 +266,8 @@ span.caret {   /* 只管答案里的打字光标；念佛页功课名旁的 svg 
   font-family: var(--serif); text-align: left; color: var(--ink); cursor: pointer;
   transition: color var(--t-2) var(--e-out);
 }
-.hist-i span { flex: 1; min-width: 0; font-size: 0.95rem; line-height: 1.55; }
-.hist-i small { flex: none; font-size: 0.72rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.hist-i span { flex: 1; min-width: 0; font-size: 1rem; line-height: 1.55; }
+.hist-i small { flex: none; font-size: 0.86rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .hist-i.cur span { color: var(--accent); }
 .hist-i:active { color: var(--accent); }
 @media (hover: hover) and (pointer: fine) { .hist-i:hover { color: var(--accent); } }
@@ -277,13 +290,25 @@ span.caret {   /* 只管答案里的打字光标；念佛页功课名旁的 svg 
   font-size: 0.82rem; line-height: 1.75; color: var(--ink);
   pointer-events: none;      /* 卡片本身不吃鼠标，免得挡住它下面的角标又触发 mouseout 抖动 */
 }
-.cite-tip b { display: block; color: var(--accent); font-weight: 600; margin-bottom: 4px; }
-.cite-tip span { display: block; color: var(--ink-2); text-align: justify; }
+.cite-tip b { display: block; font-weight: 600; margin-bottom: 2px; }
+.cite-tip span + b { margin-top: 8px; }
+.cite-tip > span { display: block; color: var(--ink-2); }
 
-/* —— 桌面：会话栏 640px 居中 + 出处栏 300px 靠右 —— */
+/* —— 桌面：会话栏 680px 居中 + 出处栏 340px 靠右 —— */
+@media (min-width: 600px) {
+  .ask-log > *, .ask-dock > * { max-width: 680px; margin-left: auto; margin-right: auto; }
+  .ask-log { padding: 16px 24px 28px; }
+  .ex-q { border-radius: 14px; }
+  .ex-body { padding: 16px 0 4px; }
+  .ask-empty > :not(.ask-art) { margin-left: 0; margin-right: 0; }
+  .ask-last { width: 100%; }
+  body[data-skin="jsl"] .ask-art { border-radius: 16px; }
+  body[data-skin="jsl"] .ask-art.low { margin: -16px 0 16px; aspect-ratio: 680 / 110; }
+}
 @media (min-width: 1120px) {
-  .ask-rail { display: block; flex: none; width: 300px; overflow-y: auto; padding: 18px 18px 24px; border-left: 1px solid var(--line); }
-  .ask-log { padding: 24px 40px 28px; }
-  .ask-log > *, .ask-dock > * { max-width: 640px; margin-left: auto; margin-right: auto; }
-  .ask-rail .srcs { margin: 0; padding: 0; border: 0; }
+  .ask-top, .ask-body { max-width: none; }
+  .ask-rail { display: block; flex: none; width: 340px; overflow-y: auto; padding: 16px 20px 24px; border-left: 1px solid var(--line); }
+  .ask-rail .srcs { margin: 0; }
+  .ask-rail .src-t small { -webkit-line-clamp: 2; }
+  .ask-rail .ask-eyebrow { font-size: 1.06rem; font-weight: 600; }
 }

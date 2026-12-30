@@ -144,7 +144,7 @@ button, [role="button"], .door, .fh-chip, .bottom-nav a, .seg-row a, .tabs a {
   .home-card:hover, .series-card:hover { transform: translateY(-2px); }
   .wode-row:hover { background: var(--accent-wash); }
   .ask-btn:hover { border-color: var(--accent-soft); background: var(--accent-wash); }
-  .ans-acts button:hover { color: var(--accent); background: var(--accent-wash); }
+  .ans-acts button:not(.pri):hover { color: var(--accent); background: var(--accent-wash); }
   .share-act:hover .sa-ic { border-color: var(--accent-soft); background: var(--accent-wash); color: var(--accent); }
   .poster-act:hover .sa-ic { border-color: #e0d9ca; background: rgba(224, 217, 202, 0.12); color: #eeeadf; }
   .ep-list li:hover { background: var(--accent-wash); }
