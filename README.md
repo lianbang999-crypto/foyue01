@@ -6,7 +6,8 @@
 ## 2026-12 改版（九色鹿主题）
 
 设计稿在美术交付的 `brand/jiuselu/`（色彩 token、组件规范、页首裁切、交付清单），
-网页素材在 `public/img/jsl/`（WebP）与 `public/fonts/`（霞鹜文楷切片，`scripts/build-font-subset.py` 生成）。
+插画在 2026-12-30 换成四张新原画（`brand/situ/`：丹霞行鹿、月下鹿眠、青川双岸、一池白莲），
+由 `scripts/build-art.py` 裁成 `public/img/art/`（WebP），原来的九色鹿长卷素材已撤下。字体在 `public/fonts/`（霞鹜文楷切片，`scripts/build-font-subset.py` 生成）。
 
 - **主题**：九色鹿（深浅随系统，另有固定浅色 / 深色）与纸墨、四时流转并列；新访客默认九色鹿。
   色值在 `css/jsl.css`，各主题共用的新版式在 `css/v2.css`（两者都在 worker/css.js 的 ORDER 末尾）
