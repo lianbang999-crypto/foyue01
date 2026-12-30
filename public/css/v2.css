@@ -651,12 +651,12 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   .ls-go { padding: 8px 12px; }
 }
 
-/* 电脑首页直播卡：左边放拱窗小插图（马车，只作插画），讲题放大分行，不再大半空白 */
+/* 电脑首页直播卡：左边放拱窗小插图（青川，与直播页同一张；只作插画），讲题放大分行，不再大半空白 */
 @media (min-width: 1024px) {
   #view-home .home-live { flex-wrap: nowrap; gap: 22px; align-items: center; }
   body[data-skin="jsl"] #view-home .home-live::before {
     content: ''; flex: none; width: 92px; height: 108px;
-    background: url("/img/jsl/arch-cart.webp") center / contain no-repeat;
+    background: url("/img/art/arch-river.webp") center / contain no-repeat;
   }
   #view-home .home-live .hl-series { flex-basis: 100%; font-size: 1.32rem; white-space: normal; }
   #view-home .home-live .hl-ep { flex-basis: 100%; font-size: 1rem; white-space: normal; }

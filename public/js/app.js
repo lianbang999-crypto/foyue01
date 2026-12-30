@@ -209,9 +209,9 @@ function showLibError() {
 // 外观偏好。这份清单是单一数据源 —— 设置页那一行的当前值、弹层里的选项与说明都从这里出。
 // 九色鹿（2026-12 改版）是新访客的默认；纸墨与四时流转照旧可选。
 const THEMES = [
-  { id: 'jsl',       name: '九色鹿',      desc: '敦煌九色鹿长卷 · 朱砂石绿，深浅随手机设置' },
+  { id: 'jsl',       name: '九色鹿',      desc: '丹霞行鹿、月下鹿眠、青川双岸、一池白莲，深浅随手机设置' },
   { id: 'jsl-day',   name: '九色鹿 · 浅色', desc: '壁白底，终日不变' },
-  { id: 'jsl-night', name: '九色鹿 · 深色', desc: '夜里看不刺眼，插画不变暗' },
+  { id: 'jsl-night', name: '九色鹿 · 深色', desc: '夜里看不刺眼' },
   { id: 'day',       name: '纸墨',        desc: '宣纸为底，终日不变' },
   { id: 'auto',      name: '四时流转',    desc: '随播出时段在晨曦·纸墨·暮色·夜烛之间流转' },
 ];
@@ -1335,7 +1335,7 @@ function seriesResume(s) {
   return best;
 }
 
-const ARCH = ['deer-stand', 'hills', 'deer-water', 'deer-rest', 'cart', 'waves'];
+const ARCH = ['deer', 'river', 'lotus', 'sleep', 'bud', 'bird'];
 function seriesGroupsHtml(cats) {
   let archN = 0;
   // 单栏大列表（2026-12 改版）：每部一行，右侧写「听到第几讲 / 已听完 / 直播中」
@@ -1399,7 +1399,7 @@ function runSearch(qRaw) {
   res.innerHTML =
     (cards.length ? `<div class="lib-grid">${cards.join('')}</div>` : '') +
     (eps.length ? `<ol class="ep-list search-eps">${eps.join('')}</ol>` : '') +
-    (cards.length || eps.length ? '' : '<span class="empty-art arch-waves" aria-hidden="true"></span><p class="page-note empty-note">没有找到。可以换个说法，例如经名里的两三个字，或「第3讲」。</p>');
+    (cards.length || eps.length ? '' : '<span class="empty-art arch-river" aria-hidden="true"></span><p class="page-note empty-note">没有找到。可以换个说法，例如经名里的两三个字，或「第3讲」。</p>');
   res.hidden = false;
 }
 
@@ -3072,11 +3072,11 @@ function listenMonthLabel() {
 
 // 我的内容弹层：足迹 / 收藏 / 离线下载（划线复用 renderHlSheet）
 function renderTrailSheet() {
-  $('#cntSheetBody').innerHTML = (listenCardHtml('最近在听') + readCardHtml('最近在读')) || '<span class="empty-art arch-deer-rest" aria-hidden="true"></span><p class="bk-note empty-note">还没有足迹。听过、读过的会记在这里，下次接着来。</p>';
+  $('#cntSheetBody').innerHTML = (listenCardHtml('最近在听') + readCardHtml('最近在读')) || '<span class="empty-art arch-sleep" aria-hidden="true"></span><p class="bk-note empty-note">还没有足迹。听过、读过的会记在这里，下次接着来。</p>';
 }
 function renderFavsSheet() {
   $('#cntSheetBody').innerHTML = favsHtml()
-    || '<span class="empty-art arch-hills" aria-hidden="true"></span><p class="bk-note empty-note">还没有收藏。听经时点「收藏」、阅读时点书签、首页法语点星，就会收在这里。</p>';
+    || '<span class="empty-art arch-bud" aria-hidden="true"></span><p class="bk-note empty-note">还没有收藏。听经时点「收藏」、阅读时点书签、首页法语点星，就会收在这里。</p>';
 }
 function renderDownloadsSheet() { $('#cntSheetBody').innerHTML = downloadsHtml(); }
 
@@ -3642,7 +3642,7 @@ function bindEvents() {
       title: label, label, quote: item.t, source: item.s, cal: calInfo(ms, bjParts),
       text: `${label}：${item.t}（${item.s}）`, url: `${location.origin}/${item.h}`, cta: '扫码 读原文',
     };
-    openPoster(makeCalendarPoster, posterPayload(sharePayload));   // 版式默认「撕页日历」，预览里可换长卷 / 直排
+    openPoster(makeCalendarPoster, posterPayload(sharePayload));   // 版式默认「撕页日历」，预览里可换月夜横幅 / 直排
   });
 
   // 同修在此：发送留言 + 轻触法名改名
@@ -3943,7 +3943,7 @@ function bindEvents() {
           <span class="n">钞</span>
           <span class="t">${esc(it.title)}<small>《${esc(it.book.name)}》</small></span>
           ${progLabelOf('wc/' + it.id)}</li>`).join('')
-      : '<li class="wk-none"><span class="empty-art arch-deer-water" aria-hidden="true"></span>没有找到这一篇。可以只输入篇名里的两三个字。</li>';
+      : '<li class="wk-none"><span class="empty-art arch-bird" aria-hidden="true"></span>没有找到这一篇。可以只输入篇名里的两三个字。</li>';
     res.hidden = false;
     $('#wkGrid').hidden = true;
     $('#wkResume').hidden = true;

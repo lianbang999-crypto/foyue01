@@ -1,9 +1,9 @@
 // 分享海报（2026-12 改版，对齐 foyue新版/海报 四张设计稿）：
 // 听经（我正在听 / 我正在读）、直播、念佛回向、摘句（法布施 · 莲宝问答），以及今日法语的日历海报（三种版式）。
 //
-// 版式：上半幅九色鹿长卷插画（自 /img/jsl/scroll.webp 按画面取景，渐隐入壁白纸）→ 内容 →
-// 朱砂印「佛乐」+ 站名 + foyue.org + 二维码 → 底边山形带。三种尺寸可换：9:16 / 4:5 / 1:1。
-// 画面只取长卷里的鹿、山、车马与人物，不用佛菩萨像（淨土顧問的用法守则）。
+// 版式：上半幅插画（四张原画各配一类海报，见 ART；渐隐入壁白纸）→ 内容 →
+// 朱砂印「佛乐」+ 站名 + foyue.org + 二维码 → 底边小山带。三种尺寸可换：9:16 / 4:5 / 1:1。
+// 画面只有鹿、山水与莲花，不用佛菩萨像（淨土顧問的用法守则）。
 //
 // 与应用状态无涉：输入一个 payload，输出一张画布（异步：要先等插画与文楷字形到位）。
 // 繁简转换由调用方以 p.T 传入 —— 若在此 import 简繁模块，依赖链会绕回 app.js 形成环。
@@ -32,14 +32,15 @@ const KAI = '"LXGW WenKai GB Screen", "Kaiti SC", "STKaiti", "KaiTi", "Noto Seri
 export const RATIOS = { '9:16': 1920, '4:5': 1350, '1:1': 1080 };
 const W = 1080;
 
-/* 插画取景（长卷 2172×522 上的焦点与取景宽）：与设计稿四张海报同一处画面 */
+/* 插画取景（各图高 1000，由 scripts/build-art.py 产出，做海报时才下载要用的那一张）。
+   cx：取景中心；w：取景宽，不够高时放宽到容得下 y0–y1 这一段（主体） */
 const ART = {
-  // x0–x1：取景不出这一段（右边是骑马的国王与殿中人物，不入海报）
-  quote: { cx: 630, cy: 147, w: 300, x0: 300, x1: 780 },    // 卧鹿与回首立鹿
-  listen: { cx: 458, cy: 289, w: 611, x0: 0, x1: 780 },     // 溺人得救、跪谢的一幕
-  count: { cx: 468, cy: 100, w: 600, x0: 120, x1: 780 },    // 卧鹿、乌鸦与青山
-  live: { cx: 1480, cy: 269, w: 480, x0: 1180, x1: 1760 },  // 白马与车驾
+  quote: { src: 'poster-yue', cx: 512, w: 1024, y0: 466, y1: 905 },    // 月下鹿眠：一轮明月照青山
+  listen: { src: 'poster-dan', cx: 976, w: 1024, y0: 236, y1: 860 },   // 丹霞行鹿：与播放器封面同一张
+  count: { src: 'poster-lian', cx: 512, w: 1024, y0: 440, y1: 820 },   // 一池白莲：与念佛页同一张
+  live: { src: 'poster-chuan', cx: 512, w: 1024, y0: 270, y1: 640 },   // 青川双岸：与直播页同一张
 };
+const artSrc = (kind) => `/img/art/${ART[kind].src}.webp`;
 // 各尺寸下插画占的高度（占全幅比例）
 const ART_H = {
   quote: { '9:16': 0.52, '4:5': 0.44, '1:1': 0.36 },
@@ -47,6 +48,8 @@ const ART_H = {
   count: { '9:16': 0.42, '4:5': 0.36, '1:1': 0.33 },
   live: { '9:16': 0.40, '4:5': 0.34, '1:1': 0.28 },
 };
+
+const FADE = 0.18;
 
 const imgCache = {};
 function loadImg(src) {
@@ -82,21 +85,20 @@ function canvasOf(H) {
   return { cv, ctx: cv.getContext('2d') };
 }
 
-/* 上半幅插画：按目标宽高比自长卷取景，底部 26% 渐隐入纸色 */
+/* 上半幅插画：按目标宽高比取景，底部 18% 渐隐入纸色 */
 function drawArt(ctx, im, kind, bh) {
   const a = ART[kind];
   const ratio = W / bh;
-  let cw = a.w, ch = cw / ratio;
-  if (ch > im.height) { ch = im.height; cw = ch * ratio; }
-  if (ch < 200) { ch = 200; cw = ch * ratio; }   // 扁幅（1:1）别把局部放得太大而糊
-  if (cw > a.x1 - a.x0) { cw = a.x1 - a.x0; ch = cw / ratio; }
-  let sx = a.cx - cw / 2, sy = a.cy - ch / 2;
-  sx = Math.max(a.x0, Math.min(a.x1 - cw, sx));
-  sy = Math.max(0, Math.min(im.height - ch, sy));
+  const need = (a.y1 - a.y0) / (1 - FADE);        // 主体要在渐隐以上
+  let ch = Math.min(im.height, Math.max(a.w / ratio, need)), cw = ch * ratio;
+  if (cw > im.width) { cw = im.width; ch = cw / ratio; }
+  const sx = Math.max(0, Math.min(im.width - cw, a.cx - cw / 2));
+  // 高的取景把主体放在下半，扁的正好框住主体；实在放不下时保住上缘（鹿头），山水渐隐去
+  const sy = Math.max(0, Math.min(im.height - ch, a.y1 - ch * (1 - FADE), a.y0));
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(im, sx, sy, cw, ch, 0, 0, W, bh);
-  const fade = Math.round(bh * 0.26);
+  const fade = Math.round(bh * FADE);
   const g = ctx.createLinearGradient(0, bh - fade, 0, bh);
   g.addColorStop(0, 'rgba(246, 239, 228, 0)');
   g.addColorStop(1, POSTER.paper);
@@ -143,7 +145,7 @@ function drawLotusTile(ctx, x, y, s) {
   ctx.restore();
 }
 
-/* 页脚：印 + 站名 + 网址（左）、二维码（右）、底边山形带（band-m）。返回页脚顶边 y（内容区的下限） */
+/* 页脚：印 + 站名 + 网址（左）、二维码（右）、底边小山带（band-hills）。返回页脚顶边 y（内容区的下限） */
 function drawFooter(ctx, H, p, band, T, opt = {}) {
   const bandH = 56;
   if (band) {
@@ -177,8 +179,8 @@ async function frame(kind, ratio, p, text, artScale = 1) {
   const H = RATIOS[ratio] || RATIOS['9:16'];
   const T = p.T || ((s) => s);
   const [im, band] = await Promise.all([
-    loadImg('/img/jsl/scroll.webp').catch(() => null),
-    loadImg('/img/jsl/band-m.webp').catch(() => null),
+    loadImg(artSrc(kind)).catch(() => null),
+    loadImg('/img/art/band-hills.webp').catch(() => null),
     ensureKai(T(text) + '佛乐净土法音foyue.org0123456789扫码打开'),
   ]);
   const { cv, ctx } = canvasOf(H);
@@ -492,7 +494,7 @@ export async function makeQuotePoster(p, ratio = '9:16') {
 }
 
 /* ================= 今日法语 · 日历海报 =================
-   三种版式（设计稿 foyue新版/今日法语）：甲 长卷横幅 · 乙 撕页日历（默认）· 丙 直排。
+   三种版式（设计稿 foyue新版/今日法语）：甲 月夜横幅 · 乙 撕页日历（默认）· 丙 直排。
    p：{ cal（fayu.js 的 calInfo）, quote, source, url, cta, T }。底部一律用一笔莲苞。 */
 export const CAL_STYLES = ['乙', '甲', '丙'];
 const CAL_SUB = 'foyue.org · 每日一句法语';
@@ -501,9 +503,9 @@ async function calFrame(ratio, p, text, opt = {}) {
   const H = RATIOS[ratio] || RATIOS['9:16'];
   const T = p.T || ((s) => s);
   const [scroll, band, arch] = await Promise.all([
-    opt.scroll ? loadImg('/img/jsl/scroll.webp').catch(() => null) : null,
-    loadImg('/img/jsl/band-m.webp').catch(() => null),
-    opt.arch ? loadImg('/img/jsl/arch-deer-water.webp').catch(() => null) : null,
+    opt.scroll ? loadImg(artSrc('quote')).catch(() => null) : null,
+    loadImg('/img/art/band-hills.webp').catch(() => null),
+    opt.arch ? loadImg('/img/art/arch-deer.webp').catch(() => null) : null,
     ensureKai(T(text) + '佛乐净土法音foyue.org0123456789每日一句法语扫码读原文星期年月日·'),
   ]);
   const { cv, ctx } = canvasOf(H);
@@ -544,7 +546,7 @@ function drawArch(ctx, im, x, y, w) {
   return h;
 }
 
-/* 甲 长卷横幅：上方一大片九色鹿长卷 → 朱砂大日期 + 年月 / 星期 / 农历 → 法语 → 出处 */
+/* 甲 月夜横幅：上方一大片月下鹿眠 → 朱砂大日期 + 年月 / 星期 / 农历 → 法语 → 出处 */
 async function calScroll(p, ratio) {
   const c = p.cal;
   const f = await calFrame(ratio, p, `${p.quote}${p.source}${c.tag}${c.lunarYear}${c.lunar}${c.week}${c.monthCn}`, { scroll: true });
@@ -799,7 +801,7 @@ function syncSizes() {
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(!!on));
   });
-  // 版式（只有日历海报有）：甲 长卷 · 乙 撕页 · 丙 直排；法语太长时直排置灰
+  // 版式（只有日历海报有）：甲 月夜横幅 · 乙 撕页 · 丙 直排；法语太长时直排置灰
   const box = document.getElementById('posterStyles');
   if (!box) return;
   const cal = !!posterJob && posterJob.maker === makeCalendarPoster;
