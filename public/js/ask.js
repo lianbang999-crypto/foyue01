@@ -193,12 +193,63 @@ export function syncAskUI() {
   const btn = $('#askSend');
   const inp = $('#askText');
   if (!btn || !inp) return;
-  btn.disabled = !streaming && !inp.value.trim();
+  const over = overBy();
+  btn.disabled = !streaming && (!inp.value.trim() || over > 0);
+  const mic = $('#askMic');
+  if (mic) mic.disabled = streaming;      // 作答时「停止」要一直按得到，录音条不来占位
+  syncLeft(over);
   btn.classList.toggle('stop', streaming);
   const label = streaming ? '停止' : '提问';
   if (btn.dataset.t !== label) { btn.dataset.t = label; btn.textContent = label; }
   btn.setAttribute('aria-label', streaming ? '停止作答' : '提问');
   inp.placeholder = streaming ? '莲宝正在整理' : cur && answered(cur) ? '接着问' : '点这里写您的问题';
+}
+
+/* —— 字数 ——
+   服务器只收 300 字。原先靠 maxlength，写满就打不进去、粘贴和语音转来的多出部分悄悄没了，人不知道。
+   现在多写的都留着：快满时说还能写几字，超了说超出几字，删短了才能提问。 */
+const MAX_Q = 300;
+const NEAR = 50;           // 剩这么多字起才显示，平常不打扰
+const overBy = () => $('#askText').value.trim().length - MAX_Q;
+let wasOver = false;
+function syncLeft(over) {
+  const el = $('#askLeft');
+  if (!el) return;
+  const show = over > -NEAR;
+  el.hidden = !show;
+  $('.ask-note').hidden = show;
+  el.classList.toggle('over', over > 0);
+  // 数字单放一格：前后的话不变，外文界面就不必每打一个字翻译一次
+  el.innerHTML = !show ? '' : over > 0 ? `超出 <b>${over}</b> 字，请删短些` : over === 0 ? '写满 300 字了' : `还能写 <b>${-over}</b> 字`;
+  if (over > 0 && !wasOver) announce(`超出 ${over} 字，请删短些再提问`);   // 只在刚超出时念一次，不逐字念
+  wasOver = over > 0;
+}
+
+/* —— 草稿 ——
+   写到一半刷新、关掉再开，字还在。只存本机，提问后清掉。 */
+const DRAFT_KEY = 'fy.askDraft';
+let draftT = 0;
+function keepDraft(now = false) {
+  clearTimeout(draftT);
+  const put = () => { const v = $('#askText').value; if (v.trim()) setLS(DRAFT_KEY, v); else delLS(DRAFT_KEY); };
+  if (now) put(); else draftT = setTimeout(put, 300);
+}
+/** 输入框里的字变了（打字、粘贴、语音转来）：长高、字数、草稿一并跟上。 */
+export function onAskInput() { growInput(); syncAskUI(); keepDraft(); }
+/** 开页时把上次没问出去的字放回来。 */
+export function initDraft() {
+  const box = $('#askText');
+  let v = null;
+  try { v = localStorage.getItem(DRAFT_KEY); } catch { /* 存储不可用 */ }
+  if (v && !box.value) { box.value = v; growInput(); syncAskUI(); }
+  // 手机切走或关页时，300 毫秒的那一拍可能来不及，补存一次
+  window.addEventListener('pagehide', () => keepDraft(true));
+}
+/** 从输入框提问（按钮与 Enter 共用）。超了字数不送，字留着。 */
+export function askFromBox() {
+  if (streaming) return;
+  if (overBy() > 0) { toast(`超出 ${overBy()} 字，请删短些再提问`); return; }
+  sendQuestion($('#askText').value);
 }
 
 /** 输入框随字数长高。上限只写在 CSS（.ask-composer textarea 的 max-height），
@@ -703,8 +754,10 @@ export async function sendQuestion(q) {
   const th = cur;                       // 记住是哪一段：作答中若切去别段，答案仍归原段
   streaming = true;
   askCtrl = new AbortController();
-  $('#askText').value = '';
-  growInput(true);          // 清空后收回单行，免得留一块空白
+  mic?.cancel();            // 录到一半点了别的问题：话筒关掉
+  // 只清掉问出去的那几句；点的是常问或「再问一次」时，框里自己写到一半的字留着
+  const box = $('#askText');
+  if (box.value.trim() === q) { box.value = ''; growInput(true); keepDraft(true); }
   syncAskUI();              // 发送键转入「停止」态
 
   const log = logEl();
@@ -845,16 +898,18 @@ async function askLib(libId, q, history, signal, onSources, onDelta) {
 }
 
 /* —— 语音提问（A8）：录音与转文字见 js/mic.js。结果接在已写的字后面，不自动发送，长辈可先看一眼。 */
+let mic = null;
 export function initMic() {
   const btn = $('#askMic');
   if (!btn) return;
-  bindMic(btn, {
-    tipBefore: btn.parentElement,
+  mic = bindMic(btn, {
+    host: btn.parentElement,
     onText: (t) => {
       const box = $('#askText');
-      box.value = (box.value + t).slice(0, 300);
-      growInput();
-      syncAskUI();
+      box.value += t;
+      onAskInput();
+      const over = overBy();
+      return over > 0 ? `已转成文字，都留着。超出 ${over} 字，请删短些再提问` : '';
     },
   });
 }

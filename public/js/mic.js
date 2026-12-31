@@ -5,9 +5,11 @@
 //   二、只认「按住」，点一下等于没按；头一次按，浏览器弹窗问要不要允许话筒，
 //      手一离开去点「允许」就算松开，录音随即作废；
 //   三、火狐与多数 App 内置浏览器没有它，话筒干脆不出现。
-// 现在只要浏览器能录音就能用，每一步都写在输入框上方，出错说明是哪一种、怎么办。
+// 现在只要浏览器能录音就能用，出错说明是哪一种、怎么办（写在输入框上方那一行）。
 //
-// 两种用法都行：点一下开始、再点一下结束；或按住说、松开结束。
+// 录音时输入框让位给录音条：正在听几秒、「取消」、「说完了」。已写的字还在底下，录完或取消就回来。
+// 三种用法都行：点话筒开始、点「说完了」结束；再点一下话筒也算结束；或按住说、松开结束，
+// 按住时滑到「取消」再松手，这一段就不要了。
 
 const RATE = 16000;        // 语音识别通用的采样率；再高也不会更准，只会更大
 const MAX_MS = 60000;      // 一次最多一分钟（约 1.9 MB）
@@ -88,8 +90,7 @@ async function decode(blob) {
   return toMono16k(channels, audio.sampleRate);
 }
 
-async function transcribe(body, type) {
-  const ctrl = new AbortController();
+async function transcribe(body, type, ctrl) {
   const timer = setTimeout(() => ctrl.abort(), POST_MS);
   try {
     const r = await fetch('/api/asr', { method: 'POST', headers: { 'Content-Type': type }, body, signal: ctrl.signal });
@@ -101,9 +102,11 @@ async function transcribe(body, type) {
   } finally { clearTimeout(timer); }
 }
 
-/** 给话筒钮接上录音。onText 收到转好的文字；tipBefore 是提示行要放在谁的上方。 */
-export function bindMic(btn, { tipBefore, onText }) {
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return;   // 录不了音的浏览器：话筒不出现
+/** 给话筒钮接上录音。host 是输入框外壳：提示行放在它上方，录音条放进它里面。
+    onText 收到转好的文字，可回一句话当提示（比如太长了），不回就说「看过再发」。
+    返回 { cancel }：外面要停掉录音时用；录不了音的浏览器回 null，话筒不出现。 */
+export function bindMic(btn, { host, onText }) {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return null;
   btn.setAttribute('aria-label', '语音提问');
   btn.hidden = false;
 
@@ -111,47 +114,70 @@ export function bindMic(btn, { tipBefore, onText }) {
   tip.className = 'ask-mic-tip';
   tip.setAttribute('role', 'status');
   tip.hidden = true;
+  host.before(tip);
+
+  const el = (tag, cls, text = '') => { const n = document.createElement(tag); n.className = cls; n.textContent = text; return n; };
+  const bar = el('div', 'ask-rec');
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', '录音');
+  bar.hidden = true;
+  const words = el('span', 'rec-w');
+  words.setAttribute('role', 'status');
   // 秒数单放一格：每秒都变，不该让读屏念，也不该被当成新文案送去翻译
-  const words = document.createElement('span');
-  const clock = document.createElement('span');
+  const clock = el('span', 'rec-t');
   clock.setAttribute('aria-hidden', 'true');
-  tip.append(words, clock);
-  tipBefore.before(tip);
+  const no = el('button', 'rec-x', '取消');
+  const ok = el('button', 'rec-ok', '说完了');
+  for (const b of [no, ok]) b.setAttribute('type', 'button');
+  bar.append(words, clock, no, ok);
+  host.append(bar);
 
   let state = 'idle';        // idle → opening → listening → busy → idle
   let run = 0;               // 每开始或取消一次加一，迟到的回调据此作废
-  let stream = null, rec = null, startedAt = 0, ticking = 0, tipT = 0;
+  let stream = null, rec = null, post = null, startedAt = 0, ticking = 0, tipT = 0;
   let pressed = false;       // 开始录的那一按还没松手
 
   const say = (text, keepMs = 0) => {
     clearTimeout(tipT);
-    clock.textContent = '';
-    words.textContent = text;
+    tip.textContent = text;
     tip.hidden = !text;
     if (keepMs) tipT = setTimeout(() => { tip.hidden = true; }, keepMs);
   };
+  /** 过一会儿还停在这一步才说，免得点一下就闪过一行字 */
+  const hint = (text, still) => { say(''); tipT = setTimeout(() => { if (still()) say(text); }, HOLD_MS); };
+  const BAR = { opening: '正在打开话筒', listening: '正在听', busy: '正在转成文字' };
   const set = (s) => {
+    const held = bar.contains?.(document.activeElement);
     state = s;
     btn.classList.toggle('on', s === 'listening');
     btn.classList.toggle('busy', s === 'opening' || s === 'busy');
-    btn.setAttribute('aria-label', s === 'listening' ? '结束录音' : '语音提问');
+    btn.setAttribute('aria-label', s === 'listening' ? '说完了，结束录音' : '语音提问');
+    host.classList.toggle('rec', s !== 'idle');
+    words.textContent = BAR[s] || '';
+    clock.textContent = '';
+    ok.hidden = s !== 'listening';
+    bar.hidden = s === 'idle';
+    if (held && (s === 'idle' || ok.hidden)) btn.focus?.();   // 键盘正停在录音条的钮上，钮收起后焦点别丢
   };
   const release = () => {
     clearInterval(ticking);
     stream?.getTracks().forEach((t) => t.stop());   // 不关掉，浏览器会一直亮着「正在使用话筒」
     stream = null; rec = null;
   };
-  const cancel = () => {
-    if (state !== 'opening' && state !== 'listening') return;
+  /* 丢掉这一段。转文字途中只有自己点「取消」才算数：离开页面时录音已经说完了，照样等它转好。 */
+  const cancel = (byHand = false) => {
+    if (state === 'idle' || (state === 'busy' && !byHand)) return;
     run++;
+    post?.abort(); post = null;
     if (rec && rec.state !== 'inactive') { rec.onstop = null; try { rec.stop(); } catch { /* 已停 */ } }
-    release(); set('idle'); say('');
+    release(); set('idle');
+    if (byHand) say('已取消，这一段没有用上', 3000); else say('');
   };
 
   async function start() {
     const my = ++run;
     set('opening');
-    say('正在打开话筒……若浏览器询问，请选「允许」');
+    hint('若浏览器询问能不能用话筒，请选「允许」', () => state === 'opening');
     let s;
     try {
       s = await navigator.mediaDevices.getUserMedia({
@@ -177,10 +203,10 @@ export function bindMic(btn, { tipBefore, onText }) {
     }
     startedAt = Date.now();
     set('listening');
-    say(pressed ? '正在听……说完松开手' : '正在听……说完再点一下话筒');
+    hint('说完松开手。滑到「取消」再松手，这一段就不要了', () => state === 'listening' && pressed);
     const tick = () => {
       const ms = Date.now() - startedAt;
-      clock.textContent = ` ${Math.floor(ms / 1000)} 秒`;
+      clock.textContent = `${Math.floor(ms / 1000)} 秒`;
       if (ms >= MAX_MS) stop();
     };
     tick();
@@ -191,30 +217,30 @@ export function bindMic(btn, { tipBefore, onText }) {
     if (state !== 'listening') return;
     set('busy');
     clearInterval(ticking);
-    say('正在转成文字……');
+    say('');
     try { rec.stop(); } catch { cancelBusy('话筒中途断开了，请再说一次'); }
   }
   const cancelBusy = (text) => { run++; release(); set('idle'); say(text, 9000); };
 
   async function finish(my, blob) {
     // 录音被系统掐断（来电、拔耳机）时没经过 stop()，这里补上状态；录到的照样转
-    if (state === 'listening') { set('busy'); say('正在转成文字……'); }
+    if (state === 'listening') { set('busy'); say(''); }
     release();
     try {
       let body = blob, type = (blob.type || 'audio/webm').split(';')[0];
       try {
         const pcm = await decode(blob);
         if (my !== run) return;
-        if (pcm.length < RATE * MIN_SEC) { cancelBusy('说得太短了。点一下话筒，说完再点一下'); return; }
+        if (pcm.length < RATE * MIN_SEC) { cancelBusy('说得太短了。点一下话筒，说完再点「说完了」'); return; }
         if (peakOf(pcm) < QUIET) { cancelBusy('没有听到声音。请看看话筒是否静音，再说一次'); return; }
         body = wavOf(pcm); type = 'audio/wav';
       } catch { if (!blob.size) { cancelBusy('没有录到声音，请再说一次'); return; } /* 解不开就原样送去 */ }
-      const text = await transcribe(body, type);
+      post = new AbortController();
+      const text = await transcribe(body, type, post);
       if (my !== run) return;
       if (!text) { cancelBusy('没有听清，请靠近话筒再说一次'); return; }
       set('idle');
-      onText(text);
-      say('已转成文字，看过再发', 5000);
+      say(onText(text) || '已转成文字，看过再发', 6000);
     } catch (e) {
       if (my === run) cancelBusy(asrErrorText(e.status));
     }
@@ -229,15 +255,17 @@ export function bindMic(btn, { tipBefore, onText }) {
     down = true;
     if (state === 'idle') { pressed = true; start(); }
     else if (state === 'listening') stop();
-    else if (state === 'opening') cancel();
+    else if (state === 'opening') cancel(true);
   });
-  const up = () => {
+  const overNo = (e) => e?.clientX !== undefined && no === document.elementFromPoint?.(e.clientX, e.clientY);
+  const up = (e) => {
     if (down) { down = false; viaPointer = Date.now(); }   // 随后那个 click 是同一按，不能再算一次
     if (!pressed) return;
     pressed = false;
     if (state !== 'listening') return;
-    if (Date.now() - startedAt >= HOLD_MS) stop();
-    else words.textContent = '正在听……说完再点一下话筒';
+    if (overNo(e)) cancel(true);
+    else if (Date.now() - startedAt >= HOLD_MS) stop();
+    /* 否则只是点一下：继续录，等他点「说完了」 */
   };
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', () => { pressed = false; down = false; });
@@ -246,11 +274,15 @@ export function bindMic(btn, { tipBefore, onText }) {
     if (down || Date.now() - viaPointer < 600) return;
     if (state === 'idle') start();
     else if (state === 'listening') stop();
-    else if (state === 'opening') cancel();
+    else if (state === 'opening') cancel(true);
   });
+  no.addEventListener('click', () => cancel(true));
+  ok.addEventListener('click', stop);
+  host.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state !== 'idle') { e.stopPropagation?.(); cancel(true); } });
   btn.addEventListener('contextmenu', (e) => e.preventDefault());   // 手机长按不弹菜单
 
   // 离开莲宝页或切到别处：关掉话筒，不留着偷听
-  window.addEventListener('hashchange', cancel);
+  window.addEventListener('hashchange', () => cancel());
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'listening') cancel(); });
+  return { cancel: () => cancel(true) };
 }

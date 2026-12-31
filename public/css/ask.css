@@ -213,6 +213,10 @@ body[data-skin="jsl"] .ask-art.low { aspect-ratio: 390 / 96; margin: -16px -18px
 .ask-bsel i { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--btn); color: var(--on-btn); font-style: normal; font-size: 0.82rem; }
 .ask-bsel svg { width: 15px; height: 15px; }
 .ask-note { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 0.82rem; line-height: 1.35; text-align: right; color: var(--ink-cap); }
+.ask-note[hidden], .ask-left[hidden] { display: none; }
+.ask-left { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 0.94rem; line-height: 1.35; text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ask-left b { font-weight: 600; }
+.ask-left.over { color: var(--accent); font-weight: 600; }
 .ask-composer {
   display: flex; align-items: flex-end; gap: 6px; padding: 5px; background: var(--card-solid); border: 1.5px solid var(--line); border-radius: 28px;
   transition: border-color var(--t-2) var(--e-out);
@@ -231,6 +235,17 @@ body[data-skin="jsl"] .ask-art.low { aspect-ratio: 390 / 96; margin: -16px -18px
 }
 .ask-send:disabled { background: var(--sunken); color: var(--ink-3); cursor: default; }
 .ask-send.stop { background: var(--card-solid); border-color: var(--accent); color: var(--accent); }
+/* 录音条（js/mic.js）：话筒留在原处（按住说话的手指不能落空），输入框与提问键让位 */
+.ask-composer.rec { align-items: center; border-color: var(--link); }
+.ask-composer.rec textarea, .ask-composer.rec .ask-send { display: none; }
+.ask-rec { flex: 1; min-width: 0; min-height: 46px; display: flex; align-items: center; gap: 8px; padding-left: 6px; }
+.ask-rec[hidden], .ask-rec [hidden] { display: none; }
+.rec-w { flex: 0 1 auto; min-width: 0; font-size: 1.06rem; line-height: 1.35; color: var(--ink); }
+.rec-t { flex: 1 0 auto; font-size: 1rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.rec-x, .rec-ok { flex: none; min-height: 46px; padding: 0 16px; border-radius: 23px; font-family: var(--serif); font-size: 1rem; white-space: nowrap; cursor: pointer; }
+.rec-x { border: 1.5px solid var(--line); background: transparent; color: var(--ink); }
+.rec-ok { border: 1.5px solid transparent; background: var(--btn); color: var(--on-btn); }
+@media (max-width: 359px) { .rec-x, .rec-ok { padding: 0 11px; } .ask-rec { gap: 5px; } }
 /* 「我的」页也用这一行小字（数据只存本机 …） */
 .ai-note { color: var(--ink-3); font-size: 0.72rem; margin-top: 10px; letter-spacing: 0.04em; text-align: center; }
 

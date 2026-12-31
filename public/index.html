@@ -536,12 +536,13 @@
           <div class="ask-dk">
             <button class="ask-bsel" id="askBasisBtn" aria-haspopup="dialog"><i aria-hidden="true">依</i><span id="askBasisName">大安法师文库</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
             <p class="ask-note">AI 作答，请以原文为准</p>
+            <p class="ask-left" id="askLeft" hidden></p>
           </div>
           <div class="ask-composer">
-            <button class="ask-mic" id="askMic" aria-label="按住说话提问" hidden>
+            <button class="ask-mic" id="askMic" aria-label="语音提问" hidden>
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg>
             </button>
-            <textarea id="askText" rows="1" maxlength="300" placeholder="问莲宝 ……" aria-label="提问"></textarea>
+            <textarea id="askText" rows="1" placeholder="问莲宝 ……" aria-label="提问"></textarea>
             <button class="ask-send" id="askSend" aria-label="提问" disabled>提问</button>
           </div>
         </div>

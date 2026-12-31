@@ -27,8 +27,8 @@ import {
 import {
   initAsk, buildWenda, loadChat, sendQuestion, pruneRt, pathToHash,
   isAsking, abortAsk, chatMsg, newThread, openThread, clearThreads, histSheetHtml, retryExchange,
-  growInput, syncAskUI, speakAnswer, stopSpeak, isSpeaking, speakable,
-  setAskBasis, syncBasisUI, initMic, basisSheetHtml, moreStarters,
+  speakAnswer, stopSpeak, isSpeaking, speakable,
+  setAskBasis, syncBasisUI, initMic, initDraft, onAskInput, askFromBox, basisSheetHtml, moreStarters,
   openCite, stepCite, fillCite, citeMsg, openAskShare, setAskShare, fillAskShare, closeAskShare, saveAskShare,
 } from './ask.js';
 import { textOf, audioOf, audioCountIn } from './pairs.js';
@@ -4652,15 +4652,18 @@ function bindEvents() {
   // 问法：独占整屏的请益堂（流式中发送键＝停止）
   $('#askSend').addEventListener('click', () => {
     if (isAsking()) { abortAsk(); return; }
-    sendQuestion($('#askText').value);
+    askFromBox();
   });
   $('#askText').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuestion($('#askText').value); }
+    // 拼音选字时的 Enter 是「就用这几个字」，不是发问。Safari 先报选字结束、再报这个键，
+    // 那时 isComposing 已是 false，只剩 keyCode 229 认得出来。
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); askFromBox(); }
   });
   // 随字数长高。原先 rows=1 死守一行，问句稍长就只看得见最后一行，
   // 写到一半回看不了自己写了什么 —— 打字慢的人尤其难受。
   // 上限只写在 CSS（.ask-composer textarea 的 max-height），此处不复述那个数字。
-  $('#askText').addEventListener('input', () => { growInput(); syncAskUI(); });
+  $('#askText').addEventListener('input', onAskInput);
   $('#askBack').addEventListener('click', () => { location.hash = askBackHash; });
   // 依据四选一：输入框上方写着全名，点开抽屉选（ask.js 的 basisSheetHtml）
   $('#askBasisBtn').addEventListener('click', () => {
@@ -4669,6 +4672,7 @@ function bindEvents() {
   });
   syncBasisUI();
   initMic();
+  initDraft();
   // 莲宝页在手机上留着底栏：量出底栏实际高度（含安全区），让莲宝页底边停在底栏上方
   const navEl = document.querySelector('.bottom-nav');
   const setNavH = () => document.documentElement.style.setProperty('--nav-h', `${navEl.offsetHeight}px`);

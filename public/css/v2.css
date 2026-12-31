@@ -682,7 +682,9 @@ body[data-skin="jsl"][data-theme="jsl-night"] .nj-beads .bd.on.c2 { fill: #7FA3B
 /* 莲宝（手机）：没在播时收起迷你播放条，把地方还给问答；在播时收成一条窄的 */
 @media (max-width: 599px) {
   body[data-view="wenda"][data-od-playing="false"][data-playing="false"][data-nf-playing="false"] #mini.collapsed { display: none; }
-  body[data-view="wenda"][data-od-playing="false"][data-playing="false"][data-nf-playing="false"] .ask-dock { padding-bottom: 8px; }
+  /* 底栏正中的莲宝圆钮高出底栏 12px，输入框停在它上面；听直播时没有迷你播放条，一样要留 */
+  body[data-view="wenda"] .ask-dock,
+  body[data-view="wenda"][data-od-playing="false"][data-playing="false"][data-nf-playing="false"] .ask-dock { padding-bottom: 22px; }
   body[data-view="wenda"] #mini.collapsed .mini-series { display: none; }
   body[data-view="wenda"] #mini.collapsed .dock { min-height: 0; padding-top: 6px; padding-bottom: 6px; }
   body[data-view="wenda"] #mini.collapsed .dock-art { width: 36px; height: 36px; }
@@ -703,8 +705,8 @@ body[data-skin="jsl"][data-theme="jsl-night"] .nj-beads .bd.on.c2 { fill: #7FA3B
   #view-home .g-hi::after { content: '\00a0·\00a0'; }
 }
 
-/* —— 莲宝语音提问：话筒等候态，与输入框上方那行提示（js/mic.js）—— */
-.ask-mic.busy { opacity: 0.55; }
+/* —— 莲宝语音提问：话筒等候态，与输入框上方那行提示（js/mic.js；录音条的样式在 ask.css）—— */
+.ask-mic.busy, .ask-mic:disabled { opacity: 0.55; }
 .ask-mic { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .ask-mic-tip { margin-top: 0; margin-bottom: 8px; padding: 0 4px; font-size: 0.95rem; line-height: 1.6; color: var(--ink-2); }
 .ask-mic-tip[hidden] { display: none; }

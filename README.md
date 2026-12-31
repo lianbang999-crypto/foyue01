@@ -65,6 +65,7 @@
 
 **页面与海报**：`done` 事件带 `keys`（每篇出处里最切题的整句，逐字取自原文）和 `best`，页面用它做「原文」卡、出处标色和海报。
 出处是佛经、祖师还是法师，由 `js/sources.js` 一处判定，网页与 Worker 共用。
+输入框：300 字上限不靠 `maxlength`，多写的留着并说明超出几字，删短才能问；没问出去的字存本机 `fy.askDraft`；录音条（取消／说完了）在 `js/mic.js`。
 海报在 `js/poster-ask.js`（朱砂一款）：一句原文、这一问答、回答全文；长回答不截断。
 
 - 全链路硅基流动 API，Key 存 Worker Secret（`SILICONFLOW_API_KEY`），前端零接触
