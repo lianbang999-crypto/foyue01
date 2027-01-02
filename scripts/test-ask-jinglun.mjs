@@ -8,7 +8,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../worker/index.js';
 import { cjkBigrams, foldHan } from '../worker/zh.js';
-import { ENTRY, ENTRIES } from '../worker/outline.js';
+import { ENTRY, ENTRIES, STAGES, STAGE_BOOK, stagesIn } from '../worker/outline.js';
 
 const read = (set) => readFileSync(new URL(`./kb-rows.${set}.ndjson`, import.meta.url), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const OY = read('ouyi'), JL = read('jinglun');
@@ -153,4 +153,36 @@ test('出处归属：佛经写经名，论疏写著者，别人写的序跋不�
     const w = whoSaid({ path: c.path, series: s.title, by: s.src.author });
     assert.equal(!!w.who, !!c.juan, c.path);   // 有卷数的才署名
   }
+});
+
+test('every 天台 stage passage begins at one place only in 《天台四教仪》', () => {
+  const text = readFileSync(new URL(`../public/text/${STAGE_BOOK}`, import.meta.url), 'utf8');
+  for (const [j, w, head] of STAGES) assert.equal(text.split(head).length, 2, `${j}${w}`);
+});
+
+test('a question on a 天台 stage always gets that stage of that teaching, whatever the search finds', async () => {
+  const path = '/api/ask/passages';
+  const r = await ask({ q: '別教初住與圓教初住，各斷什麼惑？', lib: 'jl', kw: ['无明'], vec: ['jl09-05-003'] });
+  const [one, two] = r.user.split('【2】');
+  assert.match(one, /〔四教仪本位：别教十住位，初住即发心住〕\n次明十住者，一發心住（斷三界見惑盡/);
+  assert.match(two.split('【3】')[0], /〔四教仪本位：圆教十住位，初住即发心住〕\n次入初住。斷一品無明/);
+  assert.ok(!one.includes('次明十地者'));   // 只给那一位，不连着后面几位
+  assert.match(r.system, /十一、标〔四教仪本位〕.*。$/);
+  assert.match(r.sources[0].ref, /^T46n1931, p\. 778[abc]\d\d/);
+  assert.equal(r.sources[0].sec, '別教');
+  // 出处卡点开要落得到那一段
+  assert.ok(r.sources[0].a.startsWith('次明十住者一發心住'));
+  const only = await ask({ q: '別教初住斷什麼惑', lib: 'jl', books: ['jl09'], kw: ['初住'], vec: ['jl09-05-003'], path });
+  assert.ok(only.json.passages.every((p) => p.path.startsWith('jl09/')));
+  const other = await ask({ q: '往生论注怎样讲五念门', lib: 'jl', kw: ['五念门'], vec: ['jl05-01-003'] });
+  assert.ok(!/四教仪本位/.test(other.user + other.system));
+  for (const q of ['十地品讲什么', '回向发愿心是什么', '圆教怎样修行', '怎样安住道场', '初地狱']) assert.deepEqual(stagesIn(q), [], q);
+  assert.deepEqual(stagesIn('通教八人地断什么惑').map((s) => s[0]), ['通']);
+});
+
+test('问到某一教某一位时，出处卡的原句就是讲那一位的开头，整句不截', async () => {
+  const r = await ask({ q: '别教初住断什么惑', lib: 'jl', kw: ['初住'], vec: ['jl09-05-003'], gen: '别教初住是「發心住（斷三界見惑盡」[1]。' });
+  assert.ok(r.done.keys[1].startsWith('次明十住者，一發心住（斷三界見惑盡'));
+  assert.match(r.done.keys[1], /。$/);
+  assert.equal(r.done.verify.faithful, true);
 });

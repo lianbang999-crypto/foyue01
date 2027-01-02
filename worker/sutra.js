@@ -187,7 +187,7 @@ function sentencesOf(m) {
   const path = m.metadata.path || '';
   const old = /^(?:oy|jl)\d+\//.test(path);
   const asked = old ? askedRanges(t) : [];
-  const intact = isSutra(path) || (path.startsWith('qa/') && t.length < 650);
+  const intact = isSutra(path) || m.stage || (path.startsWith('qa/') && t.length < 650);
   const out = [];
   let at = 0;
   t.split('\n').forEach((line, li) => {

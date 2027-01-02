@@ -1,7 +1,7 @@
 // 佛乐 Worker：/audio/<桶别名>/<key> 从对应 R2 桶流式提供音频（支持 Range 分段），
 // 其余请求交给静态资源（public/，含文库文本 /text/*）。与旧站基础设施完全独立。
 
-import { sectionAt, marksIn, entryTerms, entryIn } from './outline.js';
+import { sectionAt, marksIn, entryTerms, entryIn, stagesIn, stageName, STAGE_BOOK } from './outline.js';
 import { SSR_PATH, serveSSR, serveSitemap, serveLlms } from './ssr.js';
 import { serveCss } from './css.js';
 import { serveLian, serveSync, serveGongxiu } from './lian.js';
@@ -898,7 +898,7 @@ const LIBS = {
   // 蕅益大师文库是繁体原刻、又多异体字：索引与查询两边都先过 foldHan（见 worker/zh.js）
   oy: { index: 'OUYI', table: 'chunks_ouyi', fold: foldHan, old: true, ver: 'b' },
   // 经论文库：每段另有大正藏页栏行（ref）与所在章节（sec），向量库按书（sid）建了过滤索引
-  jl: { index: 'JINGLUN', table: 'chunks_jinglun', fold: foldHan, old: true, ver: 'a', cols: ',ref,sec', sid: true },
+  jl: { index: 'JINGLUN', table: 'chunks_jinglun', fold: foldHan, old: true, ver: 'c', cols: ',ref,sec', sid: true },
 };
 
 /* 大安法师的著述里有几部是「原文 + 讲解」合刊，段落里先后出现几个人的话，得告诉模型哪些不是法师说的。
@@ -1372,6 +1372,27 @@ async function rerankMatches(env, query, matches, trace, lib = 'daan') {
   return pool;
 }
 
+/** 问到天台某一教的某一位：把《天台四教仪》里讲这一位的那一段直接取来（见 worker/outline.js 的 STAGES）。取不到就算了。 */
+async function stagePassages(env, origin, q, books) {
+  const want = stagesIn(q);
+  if (!want.length || (books && !books.includes(STAGE_BOOK.slice(0, 4)))) return [];
+  try {
+    const get = (f) => env.ASSETS.fetch(new Request(`${origin}/text/${f}`)).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r; });
+    const [text, lb] = await Promise.all([get(STAGE_BOOK).then((r) => r.text()), get(STAGE_BOOK.replace('.txt', '.lb.json')).then((r) => r.json())]);
+    const lines = text.split('\n');
+    return want.map(([jiao, wei, head]) => {
+      const i = lines.findIndex((l) => l.includes(head));
+      if (i < 0) return null;
+      const from = lines[i].indexOf(head), line = lines[i].slice(from, from + 700);
+      const at = (off) => lb.lb.filter(([l, o]) => l < i || (l === i && o <= off)).at(-1)?.[2] || '';   // 大正藏页栏行
+      const a = at(from), b = at(from + line.length - 1);
+      return { id: `stage-${jiao}${wei}`, stage: stageName(jiao, wei), metadata: {
+        t: line, title: '全一卷', series: '天台四教儀', path: STAGE_BOOK, kind: '经论',
+        sec: sectionAt(STAGE_BOOK, text, text.indexOf(head)), ref: `${lb.vol}n${lb.no}, p. ${a}${a === b ? '' : `-${b}`}` } };
+    }).filter(Boolean);
+  } catch (e) { await warnUpstream('stages', null, e); return []; }
+}
+
 /** 取回每一段所在的父段落。同一篇只取一次；取不到就退回小块本身。 */
 async function expandParents(env, origin, matches, lib = 'daan') {
   const byPath = new Map();
@@ -1386,6 +1407,8 @@ async function expandParents(env, origin, matches, lib = 'daan') {
   }));
   return matches.map((m) => {
     const chunk = m.metadata?.t || '';
+    // 问到的那一位只给它自己那一段：连着后面几位一起给，模型会把初地的话算到初住头上
+    if (m.stage) return `〔四教仪本位：${m.stage}〕\n${chunk}`;
     const full = byPath.get(m.metadata?.path);
     if (!full || !chunk) return chunk;
     const i = full.indexOf(chunk);
@@ -1603,6 +1626,7 @@ async function retrievePassages(env, origin, retrievalQ, trace, region, lib = 'd
   if (sutra) sutra.pinned = true;
   if (retrievalErrored && !sutra) return { matches: [], ctxTexts: [], topScore: null, lexicalOnly, retrievalErrored, sutras };
   if (retrievalErrored) { retrievalErrored = false; lexicalOnly = true; }
+  if (lib === 'jl') pinned.push(...await stagePassages(env, origin, retrievalQ, books));
   matches = dedupeMatches(matches);
   matches = (await rerankMatches(env, retrievalQ, matches, trace, lib)).slice(0, TOP_K);
   const topScore = matches.length && typeof matches[0].rerankScore === 'number'
@@ -1612,7 +1636,7 @@ async function retrievePassages(env, origin, retrievalQ, trace, region, lib = 'd
   if (RERANK_MIN > 0 && topScore !== null && topScore < RERANK_MIN) matches = [];
   if (sutra) matches = [sutra, ...matches.filter((m) => m.metadata?.path !== sutra.metadata.path)].slice(0, TOP_K);
   // 《选佛谱》问到的那几条（oy）与上面的经文（daan）同理：先摆进去
-  if (pinned.length) matches = [...pinned, ...matches.filter((m) => !pinned.some((p) => p.id === m.id))].slice(0, TOP_K);
+  if (pinned.length) matches = [...pinned, ...matches.filter((m) => !pinned.some((p) => p.id === m.id || (lib === 'jl' && p.metadata.t.slice(0, 200) === m.metadata.t.slice(0, 200))))].slice(0, TOP_K);
   // 只有关键词结果、又全被相关度下限筛掉（或去重后一条不剩）：没查全，不能说「没有」。
   if (lexicalOnly && !matches.length) retrievalErrored = true;
 
@@ -1709,7 +1733,7 @@ async function serveAsk(request, env, url, ctx) {
       (lib === 'oy'
         ? '；\n八、分清是谁的话：标〔所注经论原文〕的是佛经或古德论典，不是蕅益大师的话，引用时说「经云」或「论云」；其余是蕅益大师所写，序跋、附记里另有署名的归署名者。这里没有大安法师、印光大师的开示，绝不可说成他们讲的；\n九、引原文照资料的字形抄录，随后用白话说明；你自己的话用与提问相同的字形，提问是简体就写简体；涉及戒律开遮，提醒读者请教善知识；' + STAGE_RULE + (matches.some((m) => m.entry) ? '；\n十一、标〔《选佛谱》本条〕的是《选佛谱》讲所问这一位的本条原文，作答必先引它，再用别的资料补充。' : '。')
         : lib === 'jl'
-        ? '；\n八、分清是谁的话：每说一义都点明出自哪部书；标〔所注经论原文〕的是所注的经论（《大智度论》里是《大品般若经》的经文），不是作者的话，引用时说「经云」或「论云」。这里没有大安法师、印光大师、蕅益大师的开示，绝不可说成他们讲的；\n九、引原文照资料的字形抄录，随后用白话说明；你自己的话用与提问相同的字形，提问是简体就写简体；涉及戒律开遮，提醒读者请教善知识；' + STAGE_RULE + '。'
+        ? '；\n八、分清是谁的话：每说一义都点明出自哪部书；标〔所注经论原文〕的是所注的经论（《大智度论》里是《大品般若经》的经文），不是作者的话，引用时说「经云」或「论云」。这里没有大安法师、印光大师、蕅益大师的开示，绝不可说成他们讲的；\n九、引原文照资料的字形抄录，随后用白话说明；你自己的话用与提问相同的字形，提问是简体就写简体；涉及戒律开遮，提醒读者请教善知识；' + STAGE_RULE + (matches.some((m) => m.stage) ? '；\n十一、标〔四教仪本位〕的是《天台四教仪》讲所问这一位的原文，答案以它为准：所问那一位断什么惑、修什么观，先逐教照它抄出原句再说明，别的资料只作补充。住、行、向、地是前后不同的位：初住是发心住，初行是欢喜行，初地是欢喜地，不可拿讲初地、登地的话来答初住' : '') + '。'
         // 资料里有带著者标注的书才加这一条；没有就与从前一字不差
         : matches.some(bookNote)
           ? '；\n八、分清是谁的话：书名后〔〕里注明了著者与原文出处的，以所注为准；其中佛经与善导大师、莲池大师等祖师的原文，要说明是经文或某大师的话，不可说成大安法师讲的。'
