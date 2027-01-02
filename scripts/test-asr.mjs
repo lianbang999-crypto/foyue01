@@ -81,18 +81,19 @@ test('日志不记说了什么', async (t) => {
 /* ---------- 页面 ---------- */
 class El extends EventTarget {
   constructor() {
-    super(); this.attrs = {}; this.cls = new Set(); this.hidden = true; this.textContent = '';
+    super(); this.attrs = {}; this.kids = []; this.cls = new Set(); this.hidden = true; this.textContent = '';
     const c = this.cls;
     this.classList = { toggle: (n, on) => (on ? c.add(n) : c.delete(n)), contains: (n) => c.has(n) };
   }
   setAttribute(k, v) { this.attrs[k] = v; }
-  append(...k) { this.kids = k; }
+  append(...k) { this.kids.push(...k); }
+  contains() { return false; }
   before(x) { this.prev = x; }
 }
 const fire = (el, type, more = {}) => el.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), more));
 const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
 
-async function page(t, { gum, volume = 0.3, seconds = 2, reply = () => new Response('{"text":"念佛要紧的是什么"}') } = {}) {
+async function page(t, { note, gum, volume = 0.3, seconds = 2, reply = () => new Response('{"text":"念佛要紧的是什么"}') } = {}) {
   const w = {
     window: new EventTarget(), document: Object.assign(new EventTarget(), { hidden: false, createElement: () => new El() }),
   };
@@ -120,12 +121,13 @@ async function page(t, { gum, volume = 0.3, seconds = 2, reply = () => new Respo
   t.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 1e6 });
   const { bindMic } = await import('../public/js/mic.js');
   const btn = new El(), composer = new El();
-  bindMic(btn, { tipBefore: composer, onText: (x) => s.texts.push(x) });
+  const ctl = bindMic(btn, { host: composer, onText: (x) => { s.texts.push(x); return note; } });
   const tip = composer.prev;
+  const [state, clock, no, ok] = composer.kids[0].kids;
   return Object.assign(s, {
-    btn, tip, stream,
-    words: () => (tip.hidden ? '' : tip.kids[0].textContent), clock: () => tip.kids[1].textContent,
-    down: () => fire(btn, 'pointerdown', { button: 0 }), up: () => { fire(w.window, 'pointerup'); fire(btn, 'click'); },
+    btn, tip, stream, ctl, composer, no, ok,
+    words: () => (tip.hidden ? '' : tip.textContent), state: () => (composer.kids[0].hidden ? '' : state.textContent), clock: () => clock.textContent,
+    down: () => fire(btn, 'pointerdown', { button: 0 }), up: (at) => { fire(w.window, 'pointerup', at); fire(btn, 'click'); },
     pass: (ms) => t.mock.timers.tick(ms), win: w.window, doc: w.document,
   });
 }
@@ -134,12 +136,13 @@ test('点一下开始、再点一下结束，文字交出来，话筒关掉', as
   const p = await page(t);
   assert.equal(p.btn.hidden, false);
   p.down(); p.up(); await settle();
-  assert.match(p.words(), /正在听……说完再点一下话筒/);
+  assert.equal(p.state(), '正在听'); assert.ok(p.composer.cls.has('rec')); assert.equal(p.ok.hidden, false);
   assert.ok(p.btn.cls.has('on'));
   p.pass(3000); assert.match(p.clock(), /3 秒/);
   p.down(); p.up(); await settle();
   assert.deepEqual(p.texts, ['念佛要紧的是什么']);
   assert.match(p.words(), /已转成文字/);
+  assert.equal(p.state(), ''); assert.ok(!p.composer.cls.has('rec'));
   assert.equal(p.tracksStopped, 1);
   assert.equal(p.posts[0].u, '/api/asr');
   assert.equal(p.posts[0].o.headers['Content-Type'], 'audio/wav');
@@ -150,7 +153,8 @@ test('点一下开始、再点一下结束，文字交出来，话筒关掉', as
 test('按住说、松开结束', async (t) => {
   const p = await page(t);
   p.down(); await settle();
-  assert.match(p.words(), /说完松开手/);
+  assert.equal(p.words(), '');
+  p.pass(600); assert.match(p.words(), /说完松开手/);
   p.pass(2000); p.up(); await settle();
   assert.equal(p.texts.length, 1);
   assert.equal(p.gumCalls, 1);
@@ -160,9 +164,10 @@ test('老毛病：头一次用，手离开去点「允许」，录音照样开�
   let allow;
   const p = await page(t, { gum: (s) => new Promise((ok) => { allow = () => ok(s); }) });
   p.down(); p.up(); fire(p.btn, 'pointerleave'); await settle();
+  p.pass(600);
   assert.match(p.words(), /请选「允许」/);
   p.pass(4000); allow(); await settle();
-  assert.match(p.words(), /正在听/);
+  assert.equal(p.state(), '正在听');
   p.pass(2000); p.down(); p.up(); await settle();
   assert.equal(p.texts.length, 1);
 });
@@ -193,9 +198,29 @@ test('满一分钟自动结束；离开页面、切到后台都关掉话筒且�
 test('键盘也能用', async (t) => {
   const p = await page(t);
   fire(p.btn, 'click'); await settle();
-  assert.match(p.words(), /正在听/);
+  assert.equal(p.state(), '正在听');
   p.pass(2000); fire(p.btn, 'click'); await settle();
   assert.equal(p.texts.length, 1);
+});
+
+test('录音条：说完了、取消、Esc、滑到取消再松手', async (t) => {
+  await t.test('说完了', async (t2) => { const p = await page(t2); p.down(); p.up(); await settle(); p.pass(2000); fire(p.ok, 'click'); await settle(); assert.equal(p.texts.length, 1); });
+  const dropped = (p) => { assert.equal(p.posts.length, 0); assert.equal(p.texts.length, 0); assert.equal(p.tracksStopped, 1); assert.equal(p.state(), ''); assert.match(p.words(), /已取消/); };
+  await t.test('取消', async (t2) => { const p = await page(t2); p.down(); p.up(); await settle(); p.pass(2000); fire(p.no, 'click'); await settle(); dropped(p); });
+  await t.test('Esc', async (t2) => { const p = await page(t2); fire(p.btn, 'click'); await settle(); p.pass(2000); fire(p.composer, 'keydown', { key: 'Escape' }); await settle(); dropped(p); });
+  await t.test('按住滑到取消', async (t2) => {
+    const p = await page(t2); p.doc.elementFromPoint = () => p.no;
+    p.down(); await settle(); p.pass(2000); p.up({ clientX: 1, clientY: 1 }); await settle(); dropped(p);
+  });
+  await t.test('转文字途中取消：迟到的文字不要', async (t2) => {
+    let back; const p = await page(t2, { reply: () => new Promise((r) => { back = () => r(new Response('{"text":"迟到"}')); }) });
+    p.down(); p.up(); await settle(); p.pass(2000); fire(p.ok, 'click'); await settle();
+    assert.equal(p.state(), '正在转成文字'); assert.equal(p.ok.hidden, true);
+    fire(p.no, 'click'); assert.ok(p.posts[0].o.signal.aborted); back(); await settle();
+    assert.equal(p.texts.length, 0); assert.match(p.words(), /已取消/);
+  });
+  await t.test('取消后还能再录', async (t2) => { const p = await page(t2); p.down(); p.up(); await settle(); p.pass(2000); fire(p.no, 'click'); await settle(); p.pass(1000); p.down(); p.up(); await settle(); p.pass(2000); fire(p.ok, 'click'); await settle(); assert.equal(p.texts.length, 1); });
+  await t.test('太长时说清楚', async (t2) => { const p = await page(t2, { note: '超出 20 字' }); p.down(); p.up(); await settle(); p.pass(2000); fire(p.ok, 'click'); await settle(); assert.equal(p.words(), '超出 20 字'); });
 });
 
 test('WAV 与降采样：长度、音高不变', async () => {

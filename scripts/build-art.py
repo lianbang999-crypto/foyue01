@@ -213,3 +213,33 @@ save('poster-dan', crop(DAN, 0, 536, 1585, 1536), None, 76)
 save('poster-yue', crop(YUE, 0, 536, YUE.shape[1], 1536), None, 76)
 save('poster-chuan', crop(chuan, 0, 536, 1024, 1536), None, 74)
 save('poster-lian', crop(lian, 0, 536, 1024, 1536), None, 74)
+
+# —— 莲宝：开头与空状态用一池白莲；朱砂海报用丹霞行鹿抠出来的鹿与群山 ——
+save('lianbao', crop(lian, 0, 962, 1024, 1356), None, 74)
+save('lianbao-low', crop(lian, 0, 1096, 1024, 1348), None, 74)
+
+
+def cut(im, top=False):
+    """朱红地抠成透明：离底色越远越实；外轮廓以内一律填实（鹿身的花点、描线不穿孔）"""
+    g = np.median(T_dan.reshape(-1, 3), 0)
+    d = np.abs(im.astype(np.float32) - g).max(-1)
+    a = ((d - 22) / 46).clip(0, 1)
+    m = cv2.morphologyEx((a > .5).astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    cs, _ = cv2.findContours(m, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    keep = np.isin(lab, [i for i in range(1, n) if st[i, 4] > 900 and not (top and st[i, 1] == 0)])   # top：丢掉从上缘伸进来的鹿腿
+    inv = (~keep).astype(np.uint8)                       # 小洞填上，大洞（腿间、河湾）留着
+    n, lab, st, _ = cv2.connectedComponentsWithStats(inv, connectivity=4)
+    hole = np.isin(lab, [i for i in range(1, n) if st[i, 4] < 260])
+    solid = keep | hole
+    near = cv2.dilate(solid.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    a = np.where(cv2.erode(solid.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0, 1, np.where(near, a, 0))
+    return Image.fromarray(np.dstack([im, np.rint(a * 255).astype(np.uint8)]))
+
+
+d = crop(dan, 104, 786, 838, 1276).copy()
+# 只留鹿：蹄下的山尖抹掉
+d = blend(d, mirror(T_dan, *d.shape[:2]), soft([(0, 418), (330, 418), (330, 474), (400, 474), (470, 436), (600, 436), (640, 456), (672, 476), (700, 492), (0, 492)], *d.shape[:2], .6))
+deer = cut(d)
+save('deer', deer, None, 86)
+save('ridge', cut(crop(DAN, 0, 1112, 1585, 1432), True), (1440, 291), 82)

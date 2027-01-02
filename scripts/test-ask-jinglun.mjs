@@ -130,6 +130,31 @@ test('nothing found and search down are said apart', async () => {
   assert.match((await ask({ q: '己问己问', lib: 'jl', kw: ['无此词语'], embed: () => new Response('busy', { status: 429 }) })).answer, /^抱歉，文库检索暂时不可用/);
 });
 
+test('jl: 简体的提问，莲宝自己的话用简体，引文照原书；挑出来的原句不是設問的那一边', async () => {
+  const row = JL.find((r) => r.path.startsWith('jl11/') && /^[^~>|]*問曰：[^\n]{20,}\n?[^\n]*答曰：[^\n]{60,}/m.test(r.text) && r.text.indexOf('問曰') > 0);
+  assert.ok(row);
+  const r = await ask({ q: '大智度论怎样讲念佛', lib: 'jl', vec: [row.cid], kw: ['念佛'], gen: '論中說「無量義」，學者應當知道念佛與般若不二[1]。' });
+  assert.match(r.answer, /论中说「無量義」，学者应当知道念佛与般若不二/);
+  const k = Object.values(r.done.keys || {})[0];
+  if (k) {
+    const at = row.text.indexOf(k), before = [...row.text.slice(0, at + 1).matchAll(/(問|答)曰/g)].pop();
+    assert.ok(before && before[1] === '答', k);
+  }
+});
+
+test('出处归属：佛经写经名，论疏写著者，别人写的序跋不署著者', async () => {
+  const { whoSaid } = await import('../public/js/sources.js');
+  assert.deepEqual(whoSaid({ path: 'jl02/01.txt', series: '菩薩瓔珞本業經', by: '姚秦 竺佛念譯' }), { k: 'jing', tag: '佛经原文', who: '菩薩瓔珞本業經' });
+  assert.equal(whoSaid({ path: 'jl11/07.txt', by: '龍樹菩薩造　後秦 鳩摩羅什譯' }).who, '龍樹菩薩造');
+  assert.equal(whoSaid({ path: 'jl07/00.txt', by: '隋 智顗說' }).who, '');
+  assert.equal(whoSaid({ path: 'jl05/03.txt', by: '北魏 曇鸞註解' }).who, '');
+  const lib = JSON.parse(readFileSync(new URL('../public/library.json', import.meta.url), 'utf8'));
+  for (const s of lib.series.filter((x) => x.lib === 'jl')) for (const c of s.chapters) {
+    const w = whoSaid({ path: c.path, series: s.title, by: s.src.author });
+    assert.equal(!!w.who, !!c.juan, c.path);   // 有卷数的才署名
+  }
+});
+
 test('every 天台 stage passage begins at one place only in 《天台四教仪》', () => {
   const text = readFileSync(new URL(`../public/text/${STAGE_BOOK}`, import.meta.url), 'utf8');
   for (const [j, w, head] of STAGES) assert.equal(text.split(head).length, 2, `${j}${w}`);
@@ -153,4 +178,11 @@ test('a question on a 天台 stage always gets that stage of that teaching, what
   assert.ok(!/四教仪本位/.test(other.user + other.system));
   for (const q of ['十地品讲什么', '回向发愿心是什么', '圆教怎样修行', '怎样安住道场', '初地狱']) assert.deepEqual(stagesIn(q), [], q);
   assert.deepEqual(stagesIn('通教八人地断什么惑').map((s) => s[0]), ['通']);
+});
+
+test('问到某一教某一位时，出处卡的原句就是讲那一位的开头，整句不截', async () => {
+  const r = await ask({ q: '别教初住断什么惑', lib: 'jl', kw: ['初住'], vec: ['jl09-05-003'], gen: '别教初住是「發心住（斷三界見惑盡」[1]。' });
+  assert.ok(r.done.keys[1].startsWith('次明十住者，一發心住（斷三界見惑盡'));
+  assert.match(r.done.keys[1], /。$/);
+  assert.equal(r.done.verify.faithful, true);
 });

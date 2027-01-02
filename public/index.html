@@ -519,7 +519,7 @@
 
   <!-- 问道：文库问答（RAG） -->
   <!-- 问法：独占整屏的请益堂 —— 自己的顶栏 / 会话卷 / 停靠输入，底部导航在此让位。
-       问答用语录体例（「问」朱砂印、「答」泥金印），出处卡、往问（本机近 30 段）见 js/ask.js -->
+       先给结论，再是一段原文，其余分节收起；出处抽屉、分享海报、往问（本机近 30 段）见 js/ask.js -->
   <section id="view-wenda" class="view" aria-label="莲宝">
     <div class="ask-top">
       <button class="ask-ic" id="askBack" aria-label="返回">
@@ -527,8 +527,7 @@
       </button>
       <div class="ask-ttl">
         <span class="seal seal-lb" aria-hidden="true"><i>莲</i><i>宝</i></span>
-        <span class="ask-ttl-t"><strong>莲宝</strong>
-        <small id="askBasisNote">依大安法师文库<span id="wdCorpus" hidden></span></small></span>
+        <span class="ask-ttl-t"><strong>莲宝</strong></span>
       </div>
       <div class="ask-tr">
         <button class="ask-ic ask-ic-t" id="askHist" aria-label="往问记录">
@@ -545,27 +544,19 @@
       <div class="ask-col">
         <div class="ask-log" id="askLog"></div>
         <div class="ask-dock">
-          <!-- 依据五选一：大安法师文库 / 印光法师文钞 / 蕅益大师文库 / 经论文库 / 大安与文钞都看 -->
-          <div class="ask-basis" id="askBasis" role="radiogroup" aria-label="依据">
-            <button data-basis="daan" role="radio">大安法师文库</button>
-            <button data-basis="wc" role="radio">印光法师文钞</button>
-            <button data-basis="oy" role="radio">蕅益大师文库</button>
-            <button data-basis="jl" role="radio">经论文库</button>
-            <button data-basis="both" role="radio">大安与文钞都看</button>
+          <!-- 依据写全名，点开选；旁边一行提醒 -->
+          <div class="ask-dk">
+            <button class="ask-bsel" id="askBasisBtn" aria-haspopup="dialog"><i aria-hidden="true">依</i><span id="askBasisName">大安法师文库</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+            <p class="ask-note">AI 作答，请以原文为准</p>
+            <p class="ask-left" id="askLeft" hidden></p>
           </div>
           <div class="ask-composer">
-            <!-- 手机：依据收成一个小钮，点开才露出四选一 -->
-            <button class="ask-bsel" id="askBasisBtn" aria-expanded="false" aria-controls="askBasis" aria-label="选择依据：大安法师文库"><span id="askBasisShort">大安</span><span aria-hidden="true"> ▾</span></button>
-            <button class="ask-mic" id="askMic" aria-label="按住说话提问" hidden>
+            <button class="ask-mic" id="askMic" aria-label="语音提问" hidden>
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg>
             </button>
-            <textarea id="askText" rows="1" maxlength="300" placeholder="问莲宝 ……" aria-label="提问"></textarea>
-            <button class="ask-send" id="askSend" aria-label="提问" disabled>
-              <svg aria-hidden="true" class="ic-send" viewBox="0 0 24 24"><path d="M4 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <svg aria-hidden="true" class="ic-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg>
-            </button>
+            <textarea id="askText" rows="1" placeholder="问莲宝 ……" aria-label="提问"></textarea>
+            <button class="ask-send" id="askSend" aria-label="提问" disabled>提问</button>
           </div>
-          <p class="ask-note">AI 作答仅供参考，请以原文与善知识为准</p>
         </div>
       </div>
       <!-- 桌面右栏（≥1120px）：本答出处 + 往问，内容由 ask.js 渲染 -->

@@ -25,10 +25,11 @@ import {
   trimQuote, resetPoster, posterToBlob,
 } from './poster.js';
 import {
-  initAsk, buildWenda, loadChat, sendQuestion, shareAnswer, pruneRt, pathToHash,
+  initAsk, buildWenda, loadChat, sendQuestion, pruneRt, pathToHash,
   isAsking, abortAsk, chatMsg, newThread, openThread, clearThreads, histSheetHtml, retryExchange,
-  growInput, syncAskUI, speakAnswer, stopSpeak, isSpeaking, speakable,
-  setAskBasis, syncBasisUI, initMic,
+  speakAnswer, stopSpeak, isSpeaking, speakable,
+  setAskBasis, syncBasisUI, initMic, initDraft, onAskInput, askFromBox, basisSheetHtml, moreStarters,
+  openCite, stepCite, fillCite, citeMsg, openAskShare, setAskShare, fillAskShare, closeAskShare, saveAskShare,
 } from './ask.js';
 import { textOf, audioOf, audioCountIn } from './pairs.js';
 import * as WC from './wenchao.js';
@@ -2842,7 +2843,10 @@ function openCntSheet(mode, title) {
   $('#cntSheetTitle').textContent = title;
   $('#cntSheet').hidden = false;
 }
-function closeCntSheet() { $('#cntSheet').hidden = true; cntSheetMode = null; }
+function closeCntSheet() {
+  if (cntSheetMode === 'askshare') closeAskShare();   // 放掉预览图
+  $('#cntSheet').hidden = true; cntSheetMode = null;
+}
 
 function renderPracticeSheet() {
   // 功课列表：每项显示各自的今日/累计声数（每个功课单独计数）
@@ -3149,6 +3153,14 @@ function renderDownloadsSheet() { $('#cntSheetBody').innerHTML = downloadsHtml()
 
 // 续听（首页 / 足迹弹层共用）
 // 换依据时，若这段还没问过，空态里的说明跟着换
+/** 莲宝的分享抽屉：el 上带 data-share-one 的是「把这句做成海报」 */
+function showAskShare(el, m) {
+  if (!m) return;
+  const q = [...document.querySelectorAll('#askLog .ex')].find((x) => chatMsg(Number(x.dataset.mi)) === m)?.querySelector('.ex-q p')?.textContent || '';
+  $('#cntSheetBody').innerHTML = openAskShare(el, m, q);
+  openCntSheet('askshare', '分享');
+  fillAskShare();
+}
 function newThreadIfEmpty() { if (!document.querySelector('#askLog .ex')) loadChat(); }
 
 function resumeListen() {
@@ -4320,12 +4332,27 @@ function bindEvents() {
         .then((ks) => Promise.all(ks.map((k) => caches.delete(k))))
         .then(() => location.reload());
     } else if (cntSheetMode === 'cite') {
+      const st = e.target.closest('[data-cite-step]');
+      if (st) { $('#cntSheetBody').innerHTML = stepCite(Number(st.dataset.citeStep)); fillCite(); return; }
+      const one = e.target.closest('[data-share-one]');
+      if (one) { showAskShare(one, citeMsg()); return; }
       const b = e.target.closest('[data-cite-open]');
       if (!b) return;
       closeCntSheet();
       pendingReaderBack = '#wenda';
       oyQuote = b.dataset.citeA || '';   // 打开后滚到所引的那一段
       location.hash = pathToHash(b.dataset.citeOpen);
+    } else if (cntSheetMode === 'basis') {
+      const b = e.target.closest('[data-basis]');
+      if (!b) return;
+      setAskBasis(b.dataset.basis);
+      closeCntSheet();
+      if (!isAsking()) newThreadIfEmpty();
+    } else if (cntSheetMode === 'askshare') {
+      const w = e.target.closest('[data-share-what]');
+      if (w) { $('#cntSheetBody').innerHTML = setAskShare(w.dataset.shareWhat); fillAskShare(); return; }
+      if (e.target.closest('[data-share-save]')) saveAskShare(false);
+      else if (e.target.closest('[data-share-send]')) saveAskShare(true);
     } else if (cntSheetMode === 'asklog') {
       // 往问：点一段接着看；清空是这里唯一的破坏性操作，问一句
       const ld = e.target.closest('[data-load-thread]');
@@ -4692,30 +4719,27 @@ function bindEvents() {
   // 问法：独占整屏的请益堂（流式中发送键＝停止）
   $('#askSend').addEventListener('click', () => {
     if (isAsking()) { abortAsk(); return; }
-    sendQuestion($('#askText').value);
+    askFromBox();
   });
   $('#askText').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuestion($('#askText').value); }
+    // 拼音选字时的 Enter 是「就用这几个字」，不是发问。Safari 先报选字结束、再报这个键，
+    // 那时 isComposing 已是 false，只剩 keyCode 229 认得出来。
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); askFromBox(); }
   });
   // 随字数长高。原先 rows=1 死守一行，问句稍长就只看得见最后一行，
   // 写到一半回看不了自己写了什么 —— 打字慢的人尤其难受。
   // 上限只写在 CSS（.ask-composer textarea 的 max-height），此处不复述那个数字。
-  $('#askText').addEventListener('input', () => { growInput(); syncAskUI(); });
+  $('#askText').addEventListener('input', onAskInput);
   $('#askBack').addEventListener('click', () => { location.hash = askBackHash; });
-  // 依据五选一（大安法师文库 / 印光法师文钞 / 蕅益大师文库 / 经论文库 / 大安与文钞都看）与语音提问
-  // 手机上平时收起，点输入框左边的小钮才展开；选好即收
-  const dock = document.querySelector('.ask-dock');
-  const setBasisOpen = (open) => {
-    dock.classList.toggle('basis-open', open);
-    $('#askBasisBtn').setAttribute('aria-expanded', String(open));
-  };
-  $('#askBasisBtn').addEventListener('click', () => setBasisOpen(!dock.classList.contains('basis-open')));
-  $('#askBasis').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-basis]');
-    if (b) { setAskBasis(b.dataset.basis); setBasisOpen(false); if (!isAsking()) newThreadIfEmpty(); }
+  // 依据五选一：输入框上方写着全名，点开抽屉选（ask.js 的 basisSheetHtml）
+  $('#askBasisBtn').addEventListener('click', () => {
+    $('#cntSheetBody').innerHTML = basisSheetHtml();
+    openCntSheet('basis', '依哪一家的原文作答');
   });
   syncBasisUI();
   initMic();
+  initDraft();
   // 莲宝页在手机上留着底栏：量出底栏实际高度（含安全区），让莲宝页底边停在底栏上方
   const navEl = document.querySelector('.bottom-nav');
   const setNavH = () => document.documentElement.style.setProperty('--nav-h', `${navEl.offsetHeight}px`);
@@ -4728,16 +4752,17 @@ function bindEvents() {
   // 会话面内一切可点之物走一个委托：空态引导、出处、重试、操作行、桌面右栏
   $('#view-wenda').addEventListener('click', (e) => {
     const t = e.target;
-    // 引用角标 / 出处卡 → 出处预览抽屉（不打断对话）
-    const c = t.closest('[data-path]');
+    // 引用角标 / 出处卡 / 看原文 → 出处抽屉（不打断对话）
+    const c = t.closest('[data-cites]');
     if (c) {
-      $('#cntSheetBody').innerHTML = `
-        <p class="cite-src"${c.hasAttribute('data-raw') ? ' data-raw' : ''}>《${esc(c.dataset.s || '')}》· ${esc(c.dataset.t || '')}${c.dataset.b ? ` · ${esc(c.dataset.b)}` : ''}</p>
-        <p class="cite-x"${c.hasAttribute('data-raw') ? ' data-raw' : ''}>${c.dataset.x ? esc(c.dataset.x) + ' …' : '相关段落见原文'}</p>
-        <button class="st-clear" data-cite-open="${esc(c.dataset.path)}" data-cite-a="${esc(c.dataset.a || '')}">恭读全文 ›</button>`;
+      const h = openCite(c);
+      if (!h) return;
+      $('#cntSheetBody').innerHTML = h;
       openCntSheet('cite', '出处');
+      fillCite();
       return;
     }
+    if (t.closest('[data-more-q]')) { moreStarters(); return; }
     const q = t.closest('[data-q]');
     if (q) { sendQuestion(q.dataset.q); return; }
     const ld = t.closest('[data-load-thread]');
@@ -4745,16 +4770,16 @@ function bindEvents() {
     if (t.closest('[data-hist]')) { $('#askHist').click(); return; }
     const more = t.closest('[data-more]');
     if (more) {
-      const rest = more.previousElementSibling;
-      rest.hidden = !rest.hidden;
-      more.textContent = rest.hidden ? `其余 ${rest.children.length} 篇 ›` : '收起 ›';
+      more.closest('.srcs').classList.add('all');
+      more.remove();
       return;
     }
     if (t.closest('[data-refocus]')) { $('#askText').focus(); return; }
     if (t.closest('[data-browse]')) { location.hash = '#wenku'; return; }
     const rt = t.closest('[data-retry]');
+    if (rt?.dataset.rebasis) setAskBasis(rt.dataset.rebasis);   // 「换一家文库问」
     if (rt) { retryExchange(rt.closest('.ex'), rt.dataset.retry); return; }
-    const act = t.closest('[data-ans-copy],[data-ans-share],[data-ans-speak],[data-ans-fb]');
+    const act = t.closest('[data-ans-copy],[data-ans-share],[data-share-one],[data-ans-speak],[data-ans-fb]');
     if (!act) return;
     const mi = Number(act.closest('.ex')?.dataset.mi);
     const m = chatMsg(mi);
@@ -4770,7 +4795,7 @@ function bindEvents() {
       speakAnswer(m.content, act);
     } else if (act.dataset.ansFb) {
       const vote = act.dataset.ansFb;
-      const row = act.closest('.ans-acts');
+      const row = act.closest('.ans-fb');
       row.querySelectorAll('[data-ans-fb]').forEach((b) => b.classList.remove('on'));
       act.classList.add('on');
       // 反馈是顺手一点的事，不该等网络：先给回执，后台送
@@ -4780,7 +4805,7 @@ function bindEvents() {
         body: JSON.stringify({ dev: devId(), vote, q: qText, a: m.content, verify: m.verify || null }),
       }).catch(() => { /* 送不到就算了，不回头打扰用户 */ });
     } else {
-      shareAnswer(qText, clean, m.sources);
+      showAskShare(act, m);
     }
   });
 

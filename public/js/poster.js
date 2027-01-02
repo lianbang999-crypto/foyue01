@@ -26,7 +26,7 @@ const POSTER = {
   sealInk: '#FAF6EE',
   qr: '#1F1914',                         // 二维码模块：功能色，扫码要的是尽可能深
 };
-const KAI = '"LXGW WenKai GB Screen", "Kaiti SC", "STKaiti", "KaiTi", "Noto Serif SC", "Songti SC", serif';
+export const KAI = '"LXGW WenKai GB Screen", "Kaiti SC", "STKaiti", "KaiTi", "Noto Serif SC", "Songti SC", serif';
 
 /* 尺寸：宽一律 1080（朋友圈、小红书原图宽），高按比例 */
 export const RATIOS = { '9:16': 1920, '4:5': 1350, '1:1': 1080 };
@@ -52,7 +52,7 @@ const ART_H = {
 const FADE = 0.18;
 
 const imgCache = {};
-function loadImg(src) {
+export function loadImg(src) {
   if (!imgCache[src]) {
     imgCache[src] = new Promise((res, rej) => {
       const im = new Image();
@@ -64,7 +64,7 @@ function loadImg(src) {
   return imgCache[src];
 }
 // 文楷：纸墨主题下站内没挂字体表，海报现挂；只等本张用到的字
-async function ensureKai(text) {
+export async function ensureKai(text) {
   if (!document.getElementById('wkFont')) {
     const l = document.createElement('link');
     l.rel = 'stylesheet'; l.href = '/fonts/wenkai.css'; l.id = 'wkFont';
@@ -128,7 +128,7 @@ function drawSeal(ctx, x, y, s) {
 /* 一笔莲苞（2026-12 换标，与莲宝 app 图示同形）：壁白圆角方块里朱砂莲苞 + 石绿地线 */
 const BUD = 'M526,200 C687,360 712,560 512,720 C322,570 342,380 526,200 Z';
 const GROUND = 'M270,808 C370,766 650,768 754,792 C650,814 390,830 270,808 Z';
-function drawLotusTile(ctx, x, y, s) {
+export function drawLotusTile(ctx, x, y, s) {
   rrPath(ctx, x, y, s, s, s * 0.2);
   ctx.fillStyle = '#FFFDF8';
   ctx.fill();
@@ -265,7 +265,7 @@ function ellipsize(ctx, line, maxW) {
 }
 
 // 二维码：直接落在宣纸底上（四周留白即静区），依赖 /js/qrcode.js 全局 qrcode（MIT）
-function drawQR(ctx, text, x, y, size) {
+export function drawQR(ctx, text, x, y, size) {
   if (typeof window.qrcode !== 'function') return false;
   let qr;
   try {

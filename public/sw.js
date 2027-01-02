@@ -2,7 +2,7 @@
 // 音频（/audio/*，Range 分段）与问道接口（/api/*）不经缓存，永远直连网络。
 // 改动壳资源清单或需要强制刷新客户端缓存时，把 VER 加一。
 
-const VER = 'fy-v74';   // 2027-01-02 经论文库（v71、v72 留给莲宝聊天改版）
+const VER = 'fy-v75';   // 2027-01-02 莲宝聊天改版、朱砂海报与输入框五处改善（v74 是经论文库）
 const SHELL = [
   '/js/analytics.js?v=20261009-stats1',
   '/',
@@ -17,6 +17,8 @@ const SHELL = [
   '/js/util.js',
   '/js/const.js',
   '/js/poster.js',
+  '/js/poster-ask.js',
+  '/js/sources.js',
   '/js/ask.js',
   '/js/mic.js',
   '/js/vault.js',

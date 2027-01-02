@@ -352,28 +352,22 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
 .rf-aa b { color: var(--link); margin-right: 4px; }
 .rf-pct { color: var(--ink-cap); font-size: 0.9rem; padding-right: 10px; font-variant-numeric: tabular-nums; }
 
-/* —— 莲宝：标题印、往问新问带字、依据四选一、话筒 —— */
+/* —— 莲宝：标题印、往问新问带字、话筒 —— */
 #askBack { display: none; }                    /* 莲宝是分页，不需返回键 */
 .ask-top { grid-template-columns: 1fr auto; padding-left: 16px; }
 .ask-ttl { display: flex; align-items: center; gap: 10px; text-align: left; }
 .ask-ttl .seal { display: flex; width: 34px; height: 34px; font-size: 13px; }
+.ask-ttl strong { font-size: 1.24rem; letter-spacing: 0.08em; }
 .ask-ttl, .ask-ttl-t { min-width: 0; }
 .ask-ttl-t { display: flex; flex-direction: column; }
 .ask-ic-t { width: auto !important; padding: 0 10px; gap: 4px; font-family: inherit; font-size: 0.9rem; color: var(--link); }
 .ask-ic-t svg { width: 18px !important; height: 18px !important; }
-.ask-basis { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
-.ask-basis button {
-  flex: 1 1 auto; min-height: 38px; padding: 4px 10px; border-radius: 10px; font-family: inherit; font-size: 0.86rem;
-  border: 1px solid var(--line); background: var(--card-solid); color: var(--ink-2); cursor: pointer; white-space: nowrap;
-}
-.ask-basis button.on { background: var(--btn); border-color: var(--btn); color: var(--on-btn); }
 .ask-mic {
-  flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--soft); color: var(--link);
+  flex: none; width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--soft); color: var(--link);
   display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none;
 }
 .ask-mic svg { width: 22px; height: 22px; }
 .ask-mic.on { background: var(--btn); color: var(--on-btn); animation: pulse 1.4s ease-in-out infinite; }
-.ask-note { font-size: 0.8rem; color: var(--ink-cap); }
 
 /* —— 念佛：大按钮、补十声 / 撤销一声做成真按钮 —— */
 .cnt-big {
@@ -631,22 +625,6 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   .tile:last-child .tile-ic { margin-bottom: 0; }
 }
 
-/* 莲宝：手机上依据收成输入框左边一个小钮，点开才露出四选一；说明只占一行 */
-.ask-bsel { display: none; }
-@media (max-width: 599px) {
-  .ask-basis { display: none; }
-  .ask-dock.basis-open .ask-basis { display: grid; grid-template-columns: 1fr 1fr; }
-  .ask-basis button { min-height: 44px; padding: 4px 8px; }
-  .ask-composer { padding-left: 5px; align-items: center; }
-  .ask-bsel {
-    display: inline-flex; align-items: center; flex: none; min-height: 44px; padding: 0 10px; border-radius: 22px;
-    border: 1px solid var(--line); background: var(--card-solid); color: var(--link);
-    font-family: inherit; font-size: 0.9rem; white-space: nowrap; cursor: pointer;
-  }
-  .ask-dock.basis-open .ask-bsel { border-color: var(--link); }
-  .ask-note { margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-}
-
 /* 听经页「直播中」条：手机上讲题与讲次各占一行，不截成「专题…」 */
 @media (max-width: 599px) {
   .live-strip { align-items: center; }
@@ -682,10 +660,9 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
   background: var(--btn); color: var(--on-btn); font-size: 0.96rem; letter-spacing: 0.06em;
 }
 
-/* 其余偏小的按钮一并放到 44 高：念佛页「功课」「切换功课」「设置每日定课」、节目单链接、依据四选一 */
+/* 其余偏小的按钮一并放到 44 高：念佛页「功课」「切换功课」「设置每日定课」、节目单链接 */
 #btnHub, #btnPractice, #btnGoal { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 .more-link { min-height: 44px; display: flex; align-items: center; justify-content: center; }
-.ask-basis button { min-height: 44px; }
 
 /* ================= 2026-12-24 第二轮改善 ================= */
 
@@ -710,7 +687,9 @@ body[data-skin="jsl"][data-theme="jsl-night"] .nj-beads .bd.on.c2 { fill: #7FA3B
 /* 莲宝（手机）：没在播时收起迷你播放条，把地方还给问答；在播时收成一条窄的 */
 @media (max-width: 599px) {
   body[data-view="wenda"][data-od-playing="false"][data-playing="false"][data-nf-playing="false"] #mini.collapsed { display: none; }
-  body[data-view="wenda"][data-od-playing="false"][data-playing="false"][data-nf-playing="false"] .ask-dock { padding-bottom: 8px; }
+  /* 底栏正中的莲宝圆钮高出底栏 12px，输入框停在它上面；听直播时没有迷你播放条，一样要留 */
+  body[data-view="wenda"] .ask-dock,
+  body[data-view="wenda"][data-od-playing="false"][data-playing="false"][data-nf-playing="false"] .ask-dock { padding-bottom: 22px; }
   body[data-view="wenda"] #mini.collapsed .mini-series { display: none; }
   body[data-view="wenda"] #mini.collapsed .dock { min-height: 0; padding-top: 6px; padding-bottom: 6px; }
   body[data-view="wenda"] #mini.collapsed .dock-art { width: 36px; height: 36px; }
@@ -731,8 +710,8 @@ body[data-skin="jsl"][data-theme="jsl-night"] .nj-beads .bd.on.c2 { fill: #7FA3B
   #view-home .g-hi::after { content: '\00a0·\00a0'; }
 }
 
-/* —— 莲宝语音提问：话筒等候态，与输入框上方那行提示（js/mic.js）—— */
-.ask-mic.busy { opacity: 0.55; }
+/* —— 莲宝语音提问：话筒等候态，与输入框上方那行提示（js/mic.js；录音条的样式在 ask.css）—— */
+.ask-mic.busy, .ask-mic:disabled { opacity: 0.55; }
 .ask-mic { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.ask-mic-tip { margin: 0 4px 8px; font-size: 0.95rem; line-height: 1.6; color: var(--ink-2); }
+.ask-mic-tip { margin-top: 0; margin-bottom: 8px; padding: 0 4px; font-size: 0.95rem; line-height: 1.6; color: var(--ink-2); }
 .ask-mic-tip[hidden] { display: none; }

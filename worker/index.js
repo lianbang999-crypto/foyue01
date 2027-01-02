@@ -6,6 +6,7 @@ import { SSR_PATH, serveSSR, serveSitemap, serveLlms } from './ssr.js';
 import { serveCss } from './css.js';
 import { serveLian, serveSync, serveGongxiu } from './lian.js';
 import { toSimplified, foldHan, cjkBigrams } from './zh.js';
+import { loadSutras, findSutra, validateCitations, keySentences, plainSimplifier } from './sutra.js';
 
 const BUCKETS = {
   daan: 'AUDIO_DAAN',           // 大安法师讲经
@@ -883,7 +884,7 @@ const PASSAGES_CACHE_TTL = 86400; // 只检索那道门的结果缓存 1 天
 const PASSAGES_MS = 20000;        // 只检索那道门：整问过了这么久就回 503，不让调用方干等
 // 检索/生成版本号，并入答案缓存键。**改了下面任何一处检索或提示词逻辑，都要把它加一** ——
 // 否则旧缓存会把新逻辑遮住，改了半天线上没动静，最难查。
-const RETRIEVAL_VERSION = 'r5';   // r2：加相关度下限 RERANK_MIN，离题问题改为直接拒答；r3：提示词允许小标题与要点列表（配合问法页语录式呈现）；r4：检索前转简体（繁体问题从前关键词一路几乎全空）；r5：收入大安法师七部著述，资料标出著者，加蕅益大师文库
+const RETRIEVAL_VERSION = 'r6';   // r6：问经文的直接到《净土五经》里取那一段；引文核对连经文本身一起对；答毕带出各篇的原句。此前： r2：加相关度下限 RERANK_MIN，离题问题改为直接拒答；r3：提示词允许小标题与要点列表（配合问法页语录式呈现）；r4：检索前转简体（繁体问题从前关键词一路几乎全空）；r5：收入大安法师七部著述，资料标出著者，加蕅益大师文库
 
 /* ================= 三个文库，各查各的 =================
    大安法师文库（daan，默认）、蕅益大师文库（oy）、经论文库（jl）各有自己的向量库与全文表，一问只查其中一个。
@@ -1440,35 +1441,6 @@ async function expandParents(env, origin, matches, lib = 'daan') {
   });
 }
 
-/** 引用逐字自检：纯字符串校验，只作信号，**不改写已经流式发出去的内容**。
- *  查两件事：[n] 有没有越出资料范围；加引号的直引能不能在所标那一段里逐字找到。
- *  比的是「模型真正看到的父段落」，不是小块 —— 否则模型引了父段落里的话会被误判为编造。 */
-function normForMatch(s) {
-  // 〔…〕是喂资料时我们自己加的标注，不是原文
-  // 星号是模型给引文加粗用的，也不是原文
-  // 字形也归一：蕅益大师文库是繁体，模型有时用简体抄，字形不同不算引错
-  return foldHan(String(s || '').replace(/〔[^〕]*〕/g, '')).replace(/[\s，。、；：！？「」『』“”"'‘’（）()【】\[\]·—\-…*\n]/g, '');
-}
-function validateCitations(reply, ctxTexts) {
-  const text = String(reply || '');
-  const N = ctxTexts.length;
-  const nums = [...text.matchAll(/\[(\d{1,2})\]/g)].map((m) => +m[1]);
-  const invalid = nums.filter((n) => n < 1 || n > N).length;
-  let quoteChecked = 0, quoteOk = 0;
-  const qre = /[「“"]([^」”"\n]{2,40})[」”"]\s*\[(\d{1,2})\]/g;
-  let mm;
-  while ((mm = qre.exec(text))) {
-    quoteChecked++;
-    const n = +mm[2];
-    if (n < 1 || n > N) continue;
-    if (normForMatch(ctxTexts[n - 1]).includes(normForMatch(mm[1]))) quoteOk++;
-  }
-  return {
-    cited: nums.length, invalid, quoteChecked, quoteOk,
-    faithful: invalid === 0 && (quoteChecked === 0 || quoteOk === quoteChecked),
-  };
-}
-
 /** 把生成服务的 SSE 拆成一段段正文。stat 记下帧数与「思考」帧数：200 却一个字没有时，
  *  看得出是上游什么都没发，还是只发了思考（关思考的开关没起作用）。
  *  认两种帧：OpenAI 形 choices[0].delta.content，与 Workers AI 老式的 response。
@@ -1648,7 +1620,12 @@ async function retrievePassages(env, origin, retrievalQ, trace, region, lib = 'd
     retrievalErrored = true;   // 上面各步都自己兜了错，落到这里是意料之外的异常
     await warnUpstream('retrieval', null, e);
   }
-  if (retrievalErrored) return { matches: [], ctxTexts: [], topScore: null, lexicalOnly, retrievalErrored };
+  // 问的是经文：直接到那一部经里取原文，不靠排名（见 sutra.js）。两路检索都坏了，这一条仍然可靠
+  const sutras = lib === 'daan' ? await loadSutras(env, origin) : new Map();
+  const sutra = sutras.size ? findSutra(retrievalQ, sutras) : null;
+  if (sutra) sutra.pinned = true;
+  if (retrievalErrored && !sutra) return { matches: [], ctxTexts: [], topScore: null, lexicalOnly, retrievalErrored, sutras };
+  if (retrievalErrored) { retrievalErrored = false; lexicalOnly = true; }
   if (lib === 'jl') pinned.push(...await stagePassages(env, origin, retrievalQ, books));
   matches = dedupeMatches(matches);
   matches = (await rerankMatches(env, retrievalQ, matches, trace, lib)).slice(0, TOP_K);
@@ -1657,6 +1634,8 @@ async function retrievePassages(env, origin, retrievalQ, trace, region, lib = 'd
   // 相关度下限：低于此数视同「文库里没有」，交给护栏拒答。
   // RERANK_MIN=0 时不筛（调阈值前先量分布，别拍脑袋定数）。
   if (RERANK_MIN > 0 && topScore !== null && topScore < RERANK_MIN) matches = [];
+  if (sutra) matches = [sutra, ...matches.filter((m) => m.metadata?.path !== sutra.metadata.path)].slice(0, TOP_K);
+  // 《选佛谱》问到的那几条（oy）与上面的经文（daan）同理：先摆进去
   if (pinned.length) matches = [...pinned, ...matches.filter((m) => !pinned.some((p) => p.id === m.id || (lib === 'jl' && p.metadata.t.slice(0, 200) === m.metadata.t.slice(0, 200))))].slice(0, TOP_K);
   // 只有关键词结果、又全被相关度下限筛掉（或去重后一条不剩）：没查全，不能说「没有」。
   if (lexicalOnly && !matches.length) retrievalErrored = true;
@@ -1668,7 +1647,7 @@ async function retrievePassages(env, origin, retrievalQ, trace, region, lib = 'd
   const ctxTexts = matches.length ? await expandParents(env, origin, matches, lib) : [];
   if (matches.length && lib !== 'oy') await loadBylines(env, origin);
   if (matches.length) step(trace, 'parents', tp, matches.length);
-  return { matches, ctxTexts, topScore, lexicalOnly, retrievalErrored };
+  return { matches, ctxTexts, topScore, lexicalOnly, retrievalErrored, sutras };
 }
 
 /* 藏、通、别、圆四教的位次常常同名而义不同（「初住」在别教断见惑，在圆教断无明），最容易混说。 */
@@ -1676,6 +1655,7 @@ const STAGE_RULE = '\n十、藏、通、别、圆四教的位次名目多有相�
 
 /** 著者与「哪些话不是法师说的」，标在书名后头。只有七部著述有，讲记与问答照旧。 */
 function bookNote(m) {
+  if (m.pinned) return '〔佛经原文，依净土五经印光大师校订本〕';
   const id = String(m.metadata.path || '').split('/')[0];
   const by = bylines?.[id];
   if (!by) return '';
@@ -1711,7 +1691,7 @@ async function serveAsk(request, env, url, ctx) {
   }
 
   /* ── 3) 检索、4) 取回父段落：见 retrievePassages，与 /api/ask/passages 同一段 ── */
-  const { matches, ctxTexts, topScore, lexicalOnly, retrievalErrored } =
+  const { matches, ctxTexts, topScore, lexicalOnly, retrievalErrored, sutras } =
     await retrievePassages(env, url.origin, retrievalQ, trace, region, lib, books);
 
   const sources = matches.map(sourceOf);
@@ -1751,12 +1731,13 @@ async function serveAsk(request, env, url, ctx) {
       '七、便于扫读：开头一两句总说要旨；篇幅较长时按义理分节，每节冠以「## 」起头的小标题（四到八字，两到四节），节内要点可用「1. 」「2. 」列出；三两句能答完的短答不必分节' +
       // 谁说的话归谁。这一条错了，等于替大德立言
       (lib === 'oy'
-        ? '；\n八、分清是谁的话：标〔所注经论原文〕的是佛经或古德论典，不是蕅益大师的话，引用时说「经云」或「论云」；其余是蕅益大师所写，序跋、附记里另有署名的归署名者。这里没有大安法师、印光大师的开示，绝不可说成他们讲的；\n九、引原文照资料的字形抄录，随后用白话说明；涉及戒律开遮，提醒读者请教善知识；' + STAGE_RULE + (matches.some((m) => m.entry) ? '；\n十一、标〔《选佛谱》本条〕的是《选佛谱》讲所问这一位的本条原文，作答必先引它，再用别的资料补充。' : '。')
+        ? '；\n八、分清是谁的话：标〔所注经论原文〕的是佛经或古德论典，不是蕅益大师的话，引用时说「经云」或「论云」；其余是蕅益大师所写，序跋、附记里另有署名的归署名者。这里没有大安法师、印光大师的开示，绝不可说成他们讲的；\n九、引原文照资料的字形抄录，随后用白话说明；你自己的话用与提问相同的字形，提问是简体就写简体；涉及戒律开遮，提醒读者请教善知识；' + STAGE_RULE + (matches.some((m) => m.entry) ? '；\n十一、标〔《选佛谱》本条〕的是《选佛谱》讲所问这一位的本条原文，作答必先引它，再用别的资料补充。' : '。')
         : lib === 'jl'
-        ? '；\n八、分清是谁的话：每说一义都点明出自哪部书；标〔所注经论原文〕的是所注的经论（《大智度论》里是《大品般若经》的经文），不是作者的话，引用时说「经云」或「论云」。这里没有大安法师、印光大师、蕅益大师的开示，绝不可说成他们讲的；\n九、引原文照资料的字形抄录，随后用白话说明；涉及戒律开遮，提醒读者请教善知识；' + STAGE_RULE + (matches.some((m) => m.stage) ? '；\n十一、标〔四教仪本位〕的是《天台四教仪》讲所问这一位的原文，答案以它为准：所问那一位断什么惑、修什么观，先逐教照它抄出原句再说明，别的资料只作补充。住、行、向、地是前后不同的位：初住是发心住，初行是欢喜行，初地是欢喜地，不可拿讲初地、登地的话来答初住' : '') + '。'
+        ? '；\n八、分清是谁的话：每说一义都点明出自哪部书；标〔所注经论原文〕的是所注的经论（《大智度论》里是《大品般若经》的经文），不是作者的话，引用时说「经云」或「论云」。这里没有大安法师、印光大师、蕅益大师的开示，绝不可说成他们讲的；\n九、引原文照资料的字形抄录，随后用白话说明；你自己的话用与提问相同的字形，提问是简体就写简体；涉及戒律开遮，提醒读者请教善知识；' + STAGE_RULE + (matches.some((m) => m.stage) ? '；\n十一、标〔四教仪本位〕的是《天台四教仪》讲所问这一位的原文，答案以它为准：所问那一位断什么惑、修什么观，先逐教照它抄出原句再说明，别的资料只作补充。住、行、向、地是前后不同的位：初住是发心住，初行是欢喜行，初地是欢喜地，不可拿讲初地、登地的话来答初住' : '') + '。'
         // 资料里有带著者标注的书才加这一条；没有就与从前一字不差
         : matches.some(bookNote)
           ? '；\n八、分清是谁的话：书名后〔〕里注明了著者与原文出处的，以所注为准；其中佛经与善导大师、莲池大师等祖师的原文，要说明是经文或某大师的话，不可说成大安法师讲的。'
+            + (matches.some((m) => m.pinned) ? '\n九、标〔佛经原文〕的那一条就是经文本身：引经文一律照它逐字抄录，次序不可调换，中间略去的用「……」标明；讲记里为讲解方便缩成的短句不可当作经文原样。问的是经文，就先引出那一段经文，再作说明。' : '')
           : '。') },
     ...hist,
     { role: 'user', content: `【资料】\n${context}\n\n【问题】${q}` },
@@ -1781,7 +1762,14 @@ async function serveAsk(request, env, url, ctx) {
 
   /* ── 6) 流式输出（SSE）：先发出处，再逐段发正文，末了发自检结果 ── */
   const encoder = new TextEncoder();
+  // 蕅益大师文库、经论文库的资料是繁体；提问用简体的，答话里引号以外的字也用简体
+  const shape = LIBS[lib].old && toSimplified(q) === q ? plainSimplifier(toSimplified) : (t) => t;
   let full = '';
+  let tail = null;    // 答毕随 done 带出的：引文核对、各篇的原句
+  const wrapUp = () => (tail ||= {
+    verify: full ? validateCitations(full, ctxTexts, { q: retrievalQ, sutras }) : null,
+    ...(matches.length && !earlyReply ? keySentences(matches, retrievalQ, full) : {}),
+  });
   let cut = false;    // 字出到一半上游停住了：已发的留着，但这种半截回答不缓存
   let gone = false;   // 读的人走了：不再往下写，也叫上游别再生成
   const stream = new ReadableStream({
@@ -1796,14 +1784,15 @@ async function serveAsk(request, env, url, ctx) {
         full = earlyReply;
         send('delta', { text: earlyReply });
       } else {
-        full = firstText;
-        send('delta', { text: firstText });
+        full = shape(firstText);
+        send('delta', { text: full });
         try {
           while (!gone) {
             const next = await within(gen.next(), GEN_STALL_MS, `no text for ${GEN_STALL_MS}ms`);
             if (next.done) break;
-            full += next.value;
-            send('delta', { text: next.value });
+            const t = shape(next.value);
+            full += t;
+            send('delta', { text: t });
           }
         } catch (e) {          // 上游中断，或停住太久
           cut = true;
@@ -1816,7 +1805,7 @@ async function serveAsk(request, env, url, ctx) {
       // topScore 一并带出：调相关度下限时要看它，评测脚本也据此统计。
       // lexicalOnly 只在这一问只用上关键词召回时带出，评测与排查看得出是哪一种答的。
       send('done', {
-        verify: full ? validateCitations(full, ctxTexts) : null, topScore,
+        ...wrapUp(), topScore,
         ...(lexicalOnly ? { lexicalOnly: true } : {}),
       });
       if (!gone) { try { controller.close(); } catch { /* 读的人已走 */ } }
@@ -1841,7 +1830,7 @@ async function serveAsk(request, env, url, ctx) {
       if (!full || cut) return;   // 半截回答不缓存
       const body = [`event: sources\ndata: ${JSON.stringify(sources)}\n\n`,
         `event: delta\ndata: ${JSON.stringify({ text: full })}\n\n`,
-        `event: done\ndata: ${JSON.stringify({ verify: validateCitations(full, ctxTexts), cached: true })}\n\n`].join('');
+        `event: done\ndata: ${JSON.stringify({ ...wrapUp(), cached: true })}\n\n`].join('');
       await caches.default.put(ckey, new Response(body, {
         headers: { ...headers, 'Cache-Control': `public, max-age=${ASK_CACHE_TTL}` },
       }));
