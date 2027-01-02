@@ -171,21 +171,38 @@ export function validateCitations(reply, ctxTexts, { q = '', sutras = new Map() 
    这里从命中的那一段里挑与「提问 + 引用它的那几句答话」最贴的一到三句，**逐字取自原文，一字不改**。 */
 const SENT = /[^。！？\n]+[。！？]+[”’」』）]*/g;
 
+/** 论疏常设「問曰……答曰……」：問的那几句是假设别人来难的话，不是作者的主张，单引出来就成了颠倒。
+ *  切块从半中间起、先碰到「答」的，前头那截也算問。 */
+function askedRanges(t) {
+  const marks = [...t.matchAll(/(問|答)(?:曰|：|。)/g)];
+  const out = [];
+  if (marks[0]?.[1] === '答') out.push([0, marks[0].index]);
+  marks.forEach((m, i) => { if (m[1] === '問') out.push([m.index, marks[i + 1]?.index ?? t.length]); });
+  return out;
+}
+
 /** 这一段里可以单独引出来的整句：不要提问的话、卷题、所注的经文 */
 function sentencesOf(m) {
   const t = String(m.metadata.t || '');
   const path = m.metadata.path || '';
-  const oy = /^oy\d+\//.test(path);
+  const old = /^(?:oy|jl)\d+\//.test(path);
+  const asked = old ? askedRanges(t) : [];
   const intact = isSutra(path) || (path.startsWith('qa/') && t.length < 650);
   const out = [];
+  let at = 0;
   t.split('\n').forEach((line, li) => {
-    if (oy && /^(?:#{2,3}|[~>|!-]) /.test(line)) return;
+    const from = at;
+    at += line.length + 1;
+    if (old && /^(?:(?:#{2,3}|[~>|!-]) |[△○◎▲□])/.test(line)) return;   // 标题、署名、所注经文、偈颂、科判都不单引
     if (/^\s*问[：:]/.test(line) || /^——/.test(line.trim())) return;
     if (!li && path.startsWith('qa/')) return;   // 问答的头一行是题目
     const ln = line.replace(/^\s*(?:大安法师|大安|法师|师)?答[：:]\s*/, '');
     (ln.match(SENT) || []).forEach((s, si) => {
       if (!li && !si && !intact) return;   // 切块的头一句多半是半句
       const c = s.trim();
+      const pos = from + line.indexOf(c);
+      if (old && /^(?:[一二三四五六七八九十○]+、)?「[^」]*」(?:至「[^」]*」)?[者]?下，/.test(c)) return;   // 「二、『又先』下，约……释」是科文
+      if (asked.some(([a, z]) => pos >= a && pos < z)) return;
       // 括号、引号要成对，否则一定是截断的
       if ((c.match(/[“「『（《]/g) || []).length !== (c.match(/[”」』）》]/g) || []).length) return;
       out.push({ s: c, li, si });

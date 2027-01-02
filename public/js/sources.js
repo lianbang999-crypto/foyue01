@@ -19,13 +19,23 @@ export const isSutra = (path) => SUTRAS.some((s) => s.path === path);
 const MIXED = /^s(39|41|42|43)\//;
 export const isMixed = (path) => MIXED.test(path || '');
 
+/** 经论文库：佛经写经名，论疏写底本上的著者（library.json 的 src.author，随出处带来）。
+ *  卷数以外的章是别人写的序跋，不署著者的名 */
+const JL_JUANS = { jl01: 80, jl02: 2, jl03: 1, jl04: 12, jl05: 2, jl06: 4, jl07: 1, jl08: 6, jl09: 10, jl10: 10, jl11: 100 };
+function whoJl(s, p) {
+  const [id, file] = p.split('/'), n = parseInt(file, 10);
+  if (!(n >= 1 && n <= JL_JUANS[id])) return { k: '', tag: '经论原文', who: '' };
+  if (id === 'jl01' || id === 'jl02') return { k: 'jing', tag: '佛经原文', who: s.series };
+  return { k: 'zu', tag: '祖师原文', who: String(s.by || '').split('\u3000')[0] };   // 「龍樹菩薩造　後秦 鳩摩羅什譯」只取著者
+}
+
 /** 一条出处是谁的话：k 类别（jing 佛经 / zu 祖师 / shi 法师），tag 标签，who 名字 */
 export function whoSaid(s) {
   const p = s.path || '';
   if (isSutra(p)) return { k: 'jing', tag: '佛经原文', who: SUTRAS.find((x) => x.path === p).name };
   if (p === 'jing/02.txt' || p === 'jing/14.txt') return { k: 'zu', tag: '祖师原文', who: '印光大师' };   // 重刊序与跋
   if (p.startsWith('jing/')) return { k: '', tag: '净土五经', who: '' };
-  if (/^jl\d+\//.test(p)) return { k: '', tag: '经论原文', who: '' };   // 经论文库：佛经与各家论疏都有，只标书名，不猜是谁的话
+  if (/^jl\d+\//.test(p)) return whoJl(s, p);
   if (/^oy\d+\//.test(p)) return { k: 'zu', tag: '祖师原文', who: '蕅益大師' };
   if (s.kind === 'wc' || p.startsWith('wc/')) return { k: 'zu', tag: '祖师原文', who: '印光大师' };
   if (s.by) return { k: 'shi', tag: '法师著述', who: s.by };

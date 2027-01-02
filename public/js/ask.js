@@ -1,5 +1,5 @@
 // 莲宝（原「问法」「问道」，2026-12 改名）：文库 RAG 问答（检索 → 流式作答 → 引用跳原文）。
-// 依据四选一（A3）：大安法师文库、蕅益大师文库（本站 /api/ask，后者带 lib:'oy'）/ 印光法师文钞（文钞站的问答服务）/
+// 依据五选一（A3）：大安法师文库、蕅益大师文库、经论文库（本站 /api/ask，后两者带 lib:'oy'、lib:'jl'）/ 印光法师文钞（文钞站的问答服务）/
 // 大安与文钞都看。一答只依一位大德的文字，「都看」也是分节各答各的 —— 谁的话归谁，不可混。
 //
 // 2026-09 重做为独占整屏的请益堂：语录式「问／答」、出处卡、往问（本机近 30 段）。
@@ -16,7 +16,7 @@ import { whoSaid, isMixed, isSutra } from './sources.js';
 import { bjParts } from './station.js';
 import { announce } from './a11y.js';
 import { askWenchao } from './wenchao.js';
-import { isOy } from './oytext.js';
+import { isOy, isCbPath } from './oytext.js';
 import { bindMic } from './mic.js';
 
 /* ================= 状态 ================= */
@@ -63,14 +63,24 @@ const STARTERS_OY = [
   ['修心', '蕅益大师怎样讲现前一念心？'],
 ];
 
+// 依据选了经论文库时换这一组
+const STARTERS_JL = [
+  ['教观', '《天台四教仪》怎样讲圆教初住？'],
+  ['位次', '别教初住断什么惑？'],
+  ['净土', '《往生论注》怎样讲五念门？'],
+  ['观经', '善导大师怎样讲至诚心？'],
+  ['止观', '《摩诃止观》讲的十乘观法是哪十种？'],
+];
+
 /* ================= 依据（A3） ================= */
 const BASIS_NOTE = {
   daan: () => `讲记与问答${lib ? ` ${corpusSize(lib)} 篇` : ''}，白话，初学易懂`,
   wc: () => '书信与文章，浅近文言',
   oy: () => `著述${lib ? ` ${lib.series.filter(isOy).length} 部` : ''}，文言，引文照原书用繁体`,
+  jl: () => `佛经与论疏${lib ? ` ${lib.series.filter((s) => s.lib === 'jl').length} 部` : ''}，文言，引文用繁体`,
   both: () => '分两节作答，各依各的原文',
 };
-const BASES = { daan: '大安法师文库', wc: '印光法师文钞', oy: '蕅益大师文库', both: '大安与文钞都看' };
+const BASES = { daan: '大安法师文库', wc: '印光法师文钞', oy: '蕅益大师文库', jl: '经论文库', both: '大安与文钞都看' };
 export function askBasis() { const b = localStorage.getItem('fy.askBasis'); return BASES[b] ? b : 'daan'; }
 export function setAskBasis(b) {
   if (!BASES[b]) return;
@@ -342,10 +352,11 @@ function todayQuestion() {
   return pool[h % pool.length];
 }
 
-/** 常问三条。换一批：头一批是挑好的，往后从《学佛问答》里随取（都答得出）；蕅益大师文库只在自家五条里轮 */
+/** 常问三条。换一批：头一批是挑好的，往后从《学佛问答》里随取（都答得出）；蕅益大师文库、经论文库各在自家五条里轮 */
 let starterTurn = 0;
 function starters() {
-  if (askBasis() === 'oy') return [0, 1, 2].map((i) => STARTERS_OY[(starterTurn * 3 + i) % STARTERS_OY.length][1]);
+  const own = { oy: STARTERS_OY, jl: STARTERS_JL }[askBasis()];
+  if (own) return [0, 1, 2].map((i) => own[(starterTurn * 3 + i) % own.length][1]);
   const pool = starterTurn ? qaPool().filter((i) => i.title.length >= 8 && i.title.length <= 20).map((i) => i.title) : [];
   if (pool.length < 3) return [0, 1, 2].map((i) => STARTERS[(starterTurn * 3 + i) % STARTERS.length][1]);
   const out = new Set();
@@ -361,8 +372,8 @@ export function moreStarters() {
 }
 
 function emptyHtml() {
-  const oy = askBasis() === 'oy';
-  const today = oy ? null : todayQuestion();   // 今日一问取自大安法师的《学佛问答》，不拿去问蕅益大师文库
+  const old = ['oy', 'jl'].includes(askBasis());
+  const today = old ? null : todayQuestion();   // 今日一问取自大安法师的《学佛问答》，不拿去问蕅益大师文库、经论文库
   const last = listed().find((t) => t !== cur && answered(t));
   return `<div class="ask-empty">
     <div class="ask-art" aria-hidden="true"></div>
@@ -380,8 +391,8 @@ function emptyHtml() {
   </div>`;
 }
 
-const oySrc = (s) => /^oy\d+\//.test(s.path || '');
-const raw = (s) => (oySrc(s) ? ' data-raw' : '');
+const oldSrc = (s) => isCbPath(s.path || '');   // 蕅益大师文库与经论文库：繁体原文，不过字表
+const raw = (s) => (oldSrc(s) ? ' data-raw' : '');
 
 // 答里抄录的繁体原文：选了繁体界面时别再过一遍字表，否则「經云」会变成「經雲」。只看有没有常见的繁体专用字
 const TRAD_RE = /[無說經義為於觀眾應與釋證實則總滅覺禪淨業寶體論種聞見處讀從時來過個們這對發願戒歸總緣諸學頓漸圓藏別]/;
@@ -401,6 +412,14 @@ function srcTitle(s) {
     }
   }
   return t;
+}
+/** 经论文库的出处写「卷十九 · 十行品第二十一之一」：同名的位次靠章节（sec）分清是哪一教。
+ *  篇名里列的整卷品目不必再写；只有一卷的书不写「全一卷」 */
+function placeOf(s) {
+  const t = srcTitle(s);
+  if (!s.sec) return t;
+  const juan = t.split('\u3000')[0];
+  return juan === '全一卷' ? s.sec : `${juan} · ${s.sec}`;
 }
 /** 经文照印祖校订本，停顿原是「．」；摆给人看时换成今天的逗号，字一个不动 */
 const modern = (s, t) => (isSutra(s.path) ? t.replace(/．/g, '，') : t);
@@ -423,7 +442,7 @@ const lineOf = (s, m) => {
 };
 const tagHtml = (w) => (w.tag ? `<span class="k k-${w.k || 'x'}">${w.tag}</span>` : '');
 const whoHtml = (s, extra = '') => { const w = whoSaid(s); return `<div class="lb-who">${tagHtml(w)}${w.who ? `<b${raw(s)}>${esc(w.who)}</b>` : ''}${extra}</div>`; };
-const nameHtml = (s) => `<span${raw(s)}>《${esc(s.series)}》${esc(srcTitle(s))}</span>`;
+const nameHtml = (s) => `<span${raw(s)}>《${esc(s.series)}》${esc(placeOf(s))}</span>`;
 
 /** 角标与出处卡点开的是哪一答：右栏的算最近一答，正在作答的还没入历史 */
 function msgOf(el) {
@@ -439,7 +458,7 @@ export function citedOf(m) {
 
 function inline(h, sources, cited) {
   h = h.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');   // 最简 Markdown：加粗
-  if (sources.some(oySrc)) h = rawQuotes(h);
+  if (sources.some(oldSrc)) h = rawQuotes(h);
   // [1][2][6] → 一枚「出处 1、2、6」：三个小方块手指难点准，并成一枚好按
   return h.replace(/(?:\s*\[\d{1,2}\])+/g, (run) => {
     const ns = [...new Set([...run.matchAll(/\d+/g)].map((x) => Number(x[0])))];
@@ -600,7 +619,7 @@ export async function fillCite() {
   if (i - a0 > 120) { const j = stop(i - 120, i); a = j > 0 ? j : i; }
   const e = i + key.length;
   if (z0 - e > 160) { const j = stop(e + 60, z0); z = j > 0 ? j : z0; }
-  const show = (t) => esc(modern(s, oySrc(s) ? t.replace(/^(?:#{2,3}|[~>|-]) /gm, '') : t));
+  const show = (t) => esc(modern(s, oldSrc(s) ? t.replace(/^(?:#{2,3}|[~>|-]) /gm, '') : t));
   el.innerHTML = `${a > a0 ? '…' : ''}${show(text.slice(a, i))}<mark>${show(key)}</mark>${show(text.slice(e, z))}${z < z0 ? '…' : ''}`;
 }
 
@@ -647,7 +666,7 @@ export function ansActs() {
 
 /** 《学佛问答》里相近的题：按字对重合挑两条，不够像就不列 */
 function nearHtml(q) {
-  if (!Array.isArray(lib?.qa) || askBasis() === 'oy') return '';
+  if (!Array.isArray(lib?.qa) || ['oy', 'jl'].includes(askBasis())) return '';
   const grams = (t) => { const c = [...t.replace(/[^\p{Script=Han}]/gu, '').replace(/什么|怎么|怎样|如何|是否|可以|为什么|请问|我们|他们|时候/g, ' ')]; const g = new Set(); for (let i = 1; i < c.length; i++) if (c[i] !== ' ' && c[i - 1] !== ' ') g.add(c[i - 1] + c[i]); return g; };
   const a = grams(q), same = q.replace(/[？?\s]/g, '');
   const top = lib.qa.filter((i) => i.path && i.title && i.title.replace(/[？?\s]/g, '') !== same).map((i) => {
@@ -664,7 +683,7 @@ function nearHtml(q) {
    前端认出来单独排：不列出处、不给核验与操作行，定句后给两枚去路。 */
 function refusalKind(m) {
   if (m.sources && m.sources.length) return '';
-  if (/^(文库中未找到|文钞中未见)/.test(m.content)) return 'none';
+  if (/^(文库中未找到|经论文库中未找到|文钞中未见)/.test(m.content)) return 'none';
   if (/^抱歉，(文库|文钞)检索(服务)?暂时不可用/.test(m.content)) return 'down';
   return '';
 }
@@ -818,7 +837,7 @@ export async function sendQuestion(q) {
     };
     if (basis !== 'wc') {
       if (basis === 'both') answer = '## 大安法师讲记\n';
-      done = await askLib(basis === 'oy' ? 'oy' : 'daan', q, history, askCtrl.signal, (l) => onSources(l), onDelta);
+      done = await askLib(basis === 'oy' || basis === 'jl' ? basis : 'daan', q, history, askCtrl.signal, (l) => onSources(l), onDelta);
     }
     if (basis === 'wc' || basis === 'both') {
       // 大安与文钞都看：文钞的编号接在讲记之后，角标不撞号
@@ -1106,8 +1125,8 @@ function drawShare() {
   const w = s && whoSaid(s);
   if (what === 'one') {
     return makeAskQuote({
-      T, raw: oySrc(s), kind: w.k, tag: w.tag, who: w.who, quote: modern(s, posterLine(m.keys[n])),
-      src: isSutra(s.path) ? [`《${s.series}》`] : [`《${s.series}》`, srcTitle(s)],
+      T, raw: oldSrc(s), kind: w.k, tag: w.tag, who: w.who, quote: modern(s, posterLine(m.keys[n])),
+      src: isSutra(s.path) ? [`《${s.series}》`] : [`《${s.series}》`, placeOf(s)],
       url: pageOf(s), brand: '佛乐 · 净土法音', cta: w.k === 'jing' ? '扫码恭读经文' : s.kind === '问答' ? '扫码恭读这一问答' : '扫码恭读原文',
     });
   }
@@ -1118,7 +1137,7 @@ function drawShare() {
   const lead = blocks[0]?.t === 'p' ? blocks.shift().text : '';
   // 只有一段结论、没有分节的短答，全文就是它；结论空着（一上来就是要点）时，问答款也得有字
   const used = citedOf(m), names = [...new Set(used.map((x) => `《${x.series}》`))].slice(0, 3).join('');
-  const quote = s && !isMixed(s.path) ? { kind: w.k, tag: w.tag, who: w.who, raw: oySrc(s), text: modern(s, m.keys[n]), src: isSutra(s.path) ? `《${s.series}》` : `《${s.series}》${srcTitle(s)}` } : null;
+  const quote = s && !isMixed(s.path) ? { kind: w.k, tag: w.tag, who: w.who, raw: oldSrc(s), text: modern(s, m.keys[n]), src: isSutra(s.path) ? `《${s.series}》` : `《${s.series}》${placeOf(s)}` } : null;
   return makeAskAnswer({
     T, q, lead: lead || (what === 'all' ? '' : blocks.filter((b) => b.t !== 'h').slice(0, 3).map((b) => (b.head || '') + b.text).join(' ')), blocks, quote, full: what === 'all',
     srcs: used.length ? `依据：${names}等 ${used.length} 篇`.replace(/》等 (\d+) 篇$/, (x, c) => (Number(c) > 1 ? x : '》')) : '',

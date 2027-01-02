@@ -23,7 +23,7 @@
   每章旁边的 `<章>.lb.json` 记大正藏页、栏、行，阅读页标页栏，莲宝的资料带册页。两个文库的版式、书目、出处共用 `js/oytext.js` 的 `CB` 表
 - **讲记 ⇄ 音频**：`js/pairs.js` 25 组对照（字数 ÷ 录音分钟 150–205 字/分逐集核对），
   讲记页「听本讲」、播放器「看文稿」
-- **莲宝**（原「问法」「问道」）：依据四选一 —— 大安法师文库与蕅益大师文库走本站 `/api/ask`（后者带 `lib:'oy'`）；
+- **莲宝**（原「问法」「问道」）：依据五选一 —— 大安法师文库、蕅益大师文库、经论文库走本站 `/api/ask`（后两者带 `lib:'oy'`、`lib:'jl'`）；
   印光法师文钞走文钞站的 `https://wenchao.foyue.org/api/ai`（需文钞 Worker 的跨域白名单放行 `https://foyue.org`）
 - **长辈友好**：全站字号三档（默认「大」）、可点处 ≥48px、播放器语速 0.8–1.5×、时间显示「北京 + 当地」
 
@@ -93,7 +93,11 @@
   npx wrangler vectorize upsert foyue-wenku --file=scripts/vectors.ndjson --batch-size 500
   ADMIN_TOKEN=xxx python3 scripts/push-kb.py --reset
   ```
-- 两个文库各归各的测试：`node --test scripts/test-ask-ouyi.mjs`（真的正文与全文表，不连网）
+- 按书查（选佛谱用）：`lib:'jl'` 或 `lib:'oy'` 再带 `books:['jl03','jl09']`，`/api/ask` 与 `/api/ask/passages` 都认；书号写错回 400。
+  经论文库每段多回 `ref`（大正藏册页栏行）与 `sec`（章节）
+- 天台位次同名异教（别教初住断见惑，圆教初住断无明）：喂给模型的每段先标〔所在章节〕，中途换了一教标〔以下讲〕；
+  问到《选佛谱》里的某一位，那一条原文直接取来排在最前，不由重排决定。名单与规则在 [worker/outline.js](worker/outline.js)
+- 各文库的测试：`node --test scripts/test-ask-ouyi.mjs`、`node --test scripts/test-ask-jinglun.mjs`（真的正文与全文表，不连网）
 - 评测（改检索参数后必跑，与上次对比升降）：`python3 scripts/eval-ask.py`，蕅益大师文库加 `--lib oy`
   统计召回率／引用率／误拒率／忠实率／直引逐字命中率，并给出在题与离题的分水岭
 - 换生成模型：改 wrangler.jsonc 的 `SF_CHAT_MODEL`
@@ -223,7 +227,7 @@ python3 scripts/build-app-assets.py  # 打安卓包前必跑：同步内容进 A
   都是大安法师文库，连同七部著述。
   《重治毗尼事义集要》（oy13）未公开陈列，也不进索引，莲宝不会引用它。
   正文外层带 `data-raw`，简繁转换遇到就绕开；新加的界面若显示它的正文或书名，也要带上
-- CBETA 文本仅限非营利使用：站上若要接广告或付费功能，蕅益大师文库须先另行评估
+- CBETA 文本仅限非营利使用：站上若要接广告或付费功能，蕅益大师文库与经论文库须先另行评估
 - 样式改动请动 `public/css/` 下的板块文件，不要另建 `style.css`；新增文件须同时加进 `worker/css.js` 的 `ORDER`，否则不会下发
 - CSS 别改成并列多个 `<link>`：各自压缩会丢掉跨文件的重复模式，实测多传 9.4 KB，慢网下 FCP 多等 324ms
 - 浮层新增时记得加进 app.js 的 `OVERLAYS` 清单，否则没有 Esc、焦点也不归还（主题与语言弹层就漏过一轮）

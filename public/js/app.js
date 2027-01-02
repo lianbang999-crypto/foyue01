@@ -4732,7 +4732,7 @@ function bindEvents() {
   // 上限只写在 CSS（.ask-composer textarea 的 max-height），此处不复述那个数字。
   $('#askText').addEventListener('input', onAskInput);
   $('#askBack').addEventListener('click', () => { location.hash = askBackHash; });
-  // 依据四选一：输入框上方写着全名，点开抽屉选（ask.js 的 basisSheetHtml）
+  // 依据五选一：输入框上方写着全名，点开抽屉选（ask.js 的 basisSheetHtml）
   $('#askBasisBtn').addEventListener('click', () => {
     $('#cntSheetBody').innerHTML = basisSheetHtml();
     openCntSheet('basis', '依哪一家的原文作答');
