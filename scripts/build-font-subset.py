@@ -69,8 +69,8 @@ def ensure_source() -> None:
 def collect() -> tuple[Counter, set[str]]:
   freq: Counter = Counter()
   for fp in sorted((PUB / "text").rglob("*.txt")):
-    if fp.parent.name.startswith("oy"):
-      continue   # 蕅益大师文库是繁体原文，另有补字切片（build-ouyi-font.py），不搅乱这里的词频分层
+    if fp.parent.name.startswith(("oy", "jl")):
+      continue   # 蕅益大师文库、经论文库是繁体原文，另有补字切片（build-ouyi-font.py），不搅乱这里的词频分层
     freq.update(ch for ch in fp.read_text(encoding="utf-8", errors="ignore") if CJK_RE.match(ch))
   for name in ("library.json", "catalog.json", "qa.json"):
     src = (PUB / name).read_text(encoding="utf-8")

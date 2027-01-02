@@ -8,7 +8,7 @@
 // 页面壳仍是 public/index.html，用 HTMLRewriter 流式改写 head 与正文槽位，
 // 不另存一份模板，样式与脚本永远跟着主站走。
 
-import { OY_NAME, isOy, oyChapter, oySource, oyPunct } from '../public/js/oytext.js';
+import { CB, cbOf, oyChapter, oySource, oyPunct } from '../public/js/oytext.js';
 
 const SITE = 'https://foyue.org';
 const SITE_NAME = '佛乐 · 净土法音';
@@ -66,13 +66,13 @@ function paragraphs(text, title) {
 
 /* ============ 各类页面的取数与成文 ============ */
 
-/* 蕅益大师文库的结构化数据：作者、授权与所本 */
+/* 蕅益大师文库、经论文库的结构化数据：作者、授权与所本 */
 const OY_LD = (s) => ({
-  author: { '@type': 'Person', name: '蕅益智旭' },
+  author: { '@type': 'Person', name: s.lib === 'oy' ? '蕅益智旭' : s.src.author },
   license: 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
   isBasedOn: `https://cbetaonline.dila.edu.tw/${s.src.cb}`,
 });
-const oyParent = ['蕅益大师文库', `${SITE}/wenku/ouyi`];
+const cbParent = (cb) => [cb.name, `${SITE}/wenku/${cb.hub}`];
 
 async function pageRead(env, origin, sid, n) {
   const lib = await assetJson(env, origin, '/library.json');
@@ -84,8 +84,8 @@ async function pageRead(env, origin, sid, n) {
   const text = await assetText(env, origin, '/text/' + chap.path);
   if (text == null) return null;
 
-  // 蕅益大师文库是繁体原文，行首带版式记号，与网页共用 oytext.js 排版
-  const oy = isOy(s);
+  // 蕅益大师文库、经论文库是繁体原文，行首带版式记号，与网页共用 oytext.js 排版
+  const oy = cbOf(s);
   const paras = oy
     ? text.split('\n').filter((x) => !/^[!~] /.test(x)).map((x) => x.replace(/^(#{2,3}|[>|-]) /, ''))
     : paragraphs(text, chap.title);
@@ -121,7 +121,7 @@ async function pageRead(env, origin, sid, n) {
       publisher: { '@id': `${SITE}/#organization` },
       mainEntityOfPage: `${SITE}/read/${sid}/${chap.n}`,
       wordCount: chap.chars || undefined,
-    }, crumbs(['阅读', `${SITE}/wenku`], ...(oy ? [oyParent] : []), [s.title, `${SITE}/wkseries/${sid}`],
+    }, crumbs(['阅读', `${SITE}/wenku`], ...(oy ? [cbParent(oy)] : []), [s.title, `${SITE}/wkseries/${sid}`],
       [chap.title, `${SITE}/read/${sid}/${chap.n}`])],
   };
 }
@@ -130,7 +130,7 @@ async function pageWkSeries(env, origin, sid) {
   const lib = await assetJson(env, origin, '/library.json');
   const s = lib.series.find((x) => x.id === sid);
   if (!s) return null;
-  const oy = isOy(s);
+  const oy = cbOf(s);
   return {
     raw: oy,
     title: `${s.title} · 全 ${s.count} 篇 · ${SITE_NAME}`,
@@ -139,8 +139,8 @@ async function pageWkSeries(env, origin, sid) {
     canonical: `${SITE}/wkseries/${sid}`,
     hash: `#wkseries/${sid}`,
     // 目录页正文即篇目清单，每篇一条真实链接供爬虫深入
-    body: `<p class="reader-sub">${oy ? OY_NAME : '净土讲记'}</p><h2>${esc(s.title)}</h2>`
-      + (oy ? `<p>${esc(s.src.author)}。${s.juans} 卷，分 ${s.count} 章。</p>` : `<p>${s.by ? `${esc(s.by)}。` : ''}全 ${s.count} 篇。</p>`) + '<ol>'
+    body: `<p class="reader-sub">${oy ? oy.name : '净土讲记'}</p><h2>${esc(s.title)}</h2>`
+      + (oy ? `<p>${esc(s.src.author)}。${cbSize(s)}。</p>` : `<p>${s.by ? `${esc(s.by)}。` : ''}全 ${s.count} 篇。</p>`) + '<ol>'
       + s.chapters.map((c) =>
         `<li><a href="/read/${esc(sid)}/${c.n}">${esc(c.title)}</a></li>`).join('')
       + '</ol>' + (oy ? `<p class="oy-src">${oySource(s)}<br>${oyPunct(s)}。</p>` : ''),
@@ -157,7 +157,7 @@ async function pageWkSeries(env, origin, sid) {
       hasPart: s.chapters.map((c) => ({
         '@type': 'Chapter', name: c.title, position: c.n, url: `${SITE}/read/${sid}/${c.n}`,
       })),
-    }, crumbs(['阅读', `${SITE}/wenku`], ...(oy ? [oyParent] : []), [s.title, `${SITE}/wkseries/${sid}`])],
+    }, crumbs(['阅读', `${SITE}/wenku`], ...(oy ? [cbParent(oy)] : []), [s.title, `${SITE}/wkseries/${sid}`])],
   };
 }
 
@@ -243,48 +243,53 @@ async function pageSeries(env, origin, sid, ep) {
    这三页不挂进主站导航（主站界面不动），只经 sitemap、llms.txt 与外部链接抵达。
    页面带 hub 标记：前端脚本加载前先把地址换成对应板块的 hash，SPA 照常落到该板块。 */
 
-const ouyiList = (list) => '<ul>' + list.map((s) =>
-  `<li><a href="/wkseries/${esc(s.id)}">${esc(s.title)}</a>（${s.juans} 卷，${s.count} 章）</li>`).join('') + '</ul>';
+/** 一部书的大小。经论文库一卷一章，只说卷数 */
+const cbSize = (s) => (s.lib === 'oy' ? `${s.juans} 卷，${s.count} 章` : `${s.juans} 卷`);
+const cbList = (list) => '<ul>' + list.map((s) =>
+  `<li><a href="/wkseries/${esc(s.id)}">${esc(s.title)}</a>（${cbSize(s)}）</li>`).join('') + '</ul>';
+const cbBooks = (lib) => Object.entries(CB).map(([k, cb]) => ({ cb, list: lib.series.filter((s) => s.lib === k) })).filter((x) => x.list.length);
 
-async function pageOuyiHub(env, origin) {
+/** 繁体原文文库的书目页：/wenku/ouyi、/wenku/jinglun */
+async function pageCbHub(env, origin, hub) {
   const lib = await assetJson(env, origin, '/library.json');
-  const list = lib.series.filter(isOy);
-  if (!list.length) return null;
+  const { cb, list } = cbBooks(lib).find((x) => x.cb.hub === hub) || {};
+  if (!list) return null;
   const n = list.reduce((k, s) => k + s.count, 0);
+  const url = `${SITE}/wenku/${hub}`;
   return {
-    title: `${OY_NAME} · ${list.length} 部 · ${SITE_NAME}`,
-    desc: summarize(`${OY_NAME}：蕅益智旭大师著作 ${list.length} 部 ${n} 章，繁体原文在线阅读：`
+    title: `${cb.name} · ${list.length} 部 · ${SITE_NAME}`,
+    desc: summarize(`${cb.name}：${cb.about} ${list.length} 部 ${n} 章，繁体原文在线阅读：`
       + list.map((s) => s.title).join('、')),
-    canonical: `${SITE}/wenku/ouyi`,
-    hash: '#wenku/ouyi',
+    canonical: url,
+    hash: `#wenku/${hub}`,
     hub: true,
-    raw: true,
-    body: `<p class="reader-sub">阅读</p><h2>${OY_NAME}</h2>`
-      + `<p>蕅益智旭大师（1599–1655）著作 ${list.length} 部、${n} 章，保留繁体原文。</p>${ouyiList(list)}`
+    raw: cb,
+    body: `<p class="reader-sub">阅读</p><h2>${cb.name}</h2>`
+      + `<p>${cb.about} ${list.length} 部、${n} 章，保留繁体原文。</p>${cbList(list)}`
       + '<p class="oy-src">电子文本出自中华电子佛典协会（CBETA），依 CC BY-NC-SA 4.0 授权，仅供非营利使用。'
-      + '<a href="/ouyi-source.html">各书出处与版权</a></p>',
+      + `<a href="${cb.source}">各书出处与版权</a></p>`,
     links: [],
     jsonld: [{
       '@type': 'CollectionPage',
-      name: OY_NAME,
-      url: `${SITE}/wenku/ouyi`,
+      name: cb.name,
+      url,
       inLanguage: 'zh-Hant',
       isPartOf: { '@id': `${SITE}/#website` },
       hasPart: list.map((s) => ({ '@type': 'Book', name: s.title, url: `${SITE}/wkseries/${s.id}` })),
-    }, crumbs(['阅读', `${SITE}/wenku`], oyParent)],
+    }, crumbs(['阅读', `${SITE}/wenku`], cbParent(cb))],
   };
 }
 
 async function pageWenkuHub(env, origin) {
   const lib = await assetJson(env, origin, '/library.json');
-  // 讲记与蕅益大师文库分开数、分开列
+  // 讲记与繁体原文的两个文库分开数、分开列
   const jiang = lib.series.filter((s) => !s.lib);
-  const ouyi = lib.series.filter(isOy);
+  const cbs = cbBooks(lib);
   const total = jiang.reduce((n, s) => n + s.count, 0);
   return {
     title: `阅读 · 净土讲记文库 · ${SITE_NAME}`,
     desc: `净土讲记文库：${jiang.length} 部讲记、${total} 篇文字实录`
-      + (ouyi.length ? `；${OY_NAME} ${ouyi.length} 部` : '') + '。在线阅读，字号可调。',
+      + cbs.map(({ cb, list }) => `；${cb.name} ${list.length} 部`).join('') + '。在线阅读，字号可调。',
     canonical: `${SITE}/wenku`,
     hash: '#wenku',
     hub: true,
@@ -294,7 +299,7 @@ async function pageWenkuHub(env, origin) {
       + jiang.map((s) =>
         `<li><a href="/wkseries/${esc(s.id)}">${esc(s.title)}</a>（${s.count} 篇）</li>`).join('')
       + '</ul>'
-      + (ouyi.length ? `<h3><a href="/wenku/ouyi">${OY_NAME}</a></h3>${ouyiList(ouyi)}` : ''),
+      + cbs.map(({ cb, list }) => `<h3><a href="/wenku/${cb.hub}">${cb.name}</a></h3>${cbList(list)}`).join(''),
     links: [],
     jsonld: [{
       '@type': 'CollectionPage',
@@ -376,7 +381,7 @@ async function resolve(env, origin, pathname) {
   const seg = pathname.split('/').filter(Boolean).map(decodeURIComponent);
   const [kind, a, b] = seg;
   if (kind === 'wenku' && !a) return pageWenkuHub(env, origin);
-  if (kind === 'wenku' && a === 'ouyi' && !b) return pageOuyiHub(env, origin);
+  if (kind === 'wenku' && a && !b) return pageCbHub(env, origin, a);
   if (kind === 'ting' && !a) return pageTingHub(env, origin);
   if (kind === 'qa' && !a) return pageQaHub(env, origin);
   if (kind === 'read' && a && b) return pageRead(env, origin, a, b);
@@ -403,8 +408,8 @@ export async function serveSSR(request, env, url) {
   }
 
   const head = [
-    // 蕅益大师文库的补字切片：正文由这里直出，字体表也一并先挂上（id 与 app.js 的 ensureOyFont 一致）
-    page.raw ? '<link rel="stylesheet" href="/fonts/ouyi.css" id="oyFont">' : '',
+    // 繁体原文文库的补字切片：正文由这里直出，字体表也一并先挂上（app.js 的 ensureCbFont 见到就不再挂）
+    ...(page.raw ? page.raw.fonts.map((f) => `<link rel="stylesheet" href="${f}">`) : []),
     ...page.links.map((l) => `<link rel="${l.rel}" href="${esc(l.href)}">`),
     // </script> 不能出现在内联 JSON 里：标题等字段转义 <，防止提前闭合
     `<script type="application/ld+json">${JSON.stringify({
@@ -479,18 +484,20 @@ export function sitemapUrls(lib, qa, cat) {
   // 不再一律套用文库日期；首页随直播每日变化，不标 lastmod 以免标了个假日期
   const day = (x) => String(x || '').slice(0, 10) || undefined;
   const libDay = day(lib.generatedAt);
-  const oyDay = day(lib.ouyiAt);
+  const cbDay = (cb) => day(lib[cb.at]);
+  const cbs = cbBooks(lib);
+  const newest = [libDay, ...cbs.map(({ cb }) => cbDay(cb))].filter(Boolean).sort().pop();
   const qaDay = day(qa.generatedAt);
   const catDay = day(cat.generatedAt);
   const urls = [
     { loc: SITE + '/', pri: '1.0', freq: 'daily' },
-    { loc: `${SITE}/wenku`, pri: '0.9', freq: 'weekly', lastmod: oyDay > libDay ? oyDay : libDay },
-    ...(oyDay ? [{ loc: `${SITE}/wenku/ouyi`, pri: '0.9', freq: 'weekly', lastmod: oyDay }] : []),
+    { loc: `${SITE}/wenku`, pri: '0.9', freq: 'weekly', lastmod: newest },
+    ...cbs.map(({ cb }) => ({ loc: `${SITE}/wenku/${cb.hub}`, pri: '0.9', freq: 'weekly', lastmod: cbDay(cb) })),
     { loc: `${SITE}/ting`, pri: '0.9', freq: 'weekly', lastmod: catDay },
     { loc: `${SITE}/qa`, pri: '0.9', freq: 'weekly', lastmod: qaDay },
   ];
   for (const s of lib.series) {
-    const d = isOy(s) ? oyDay : libDay;
+    const d = cbOf(s) ? cbDay(cbOf(s)) : libDay;
     urls.push({ loc: `${SITE}/wkseries/${encodeURIComponent(s.id)}`, pri: '0.8', freq: 'monthly', lastmod: d });
     for (const c of s.chapters) {
       urls.push({ loc: `${SITE}/read/${encodeURIComponent(s.id)}/${c.n}`, pri: '0.7', freq: 'monthly', lastmod: d });
@@ -517,7 +524,7 @@ export async function serveLlms(env, origin) {
     assetJson(env, origin, '/catalog.json'),
   ]);
   const jiang = lib.series.filter((s) => !s.lib);
-  const ouyi = lib.series.filter(isOy);
+  const cbs = cbBooks(lib);
   const chapters = jiang.reduce((n, s) => n + s.count, 0);
   const qaN = qa.items.filter((it) => it.text).length;
   const eps = cat.series.reduce((n, s) => n + (s.count || 0), 0);
@@ -526,7 +533,7 @@ export async function serveLlms(env, origin) {
     '',
     `> 净土法音道场：讲经音频、净土讲记文字实录、学佛问答与念佛计数。`
       + `收录讲记 ${jiang.length} 部 ${chapters} 篇、问答 ${qaN} 条、音频 ${cat.series.length} 个系列 ${eps} 集。`
-      + (ouyi.length ? `另有${OY_NAME} ${ouyi.length} 部，繁体原文，出自 CBETA（CC BY-NC-SA 4.0）。讲记与问答` : '') + '正文为简体中文。',
+      + (cbs.length ? `另有${cbs.map(({ cb, list }) => `${cb.name} ${list.length} 部`).join('、')}，繁体原文，出自 CBETA（CC BY-NC-SA 4.0）。讲记与问答` : '') + '正文为简体中文。',
     '',
     '引用时请注明出处页面的网址。每篇讲记与问答都有独立网址，正文直接写在页面 HTML 中。',
     '',
@@ -540,8 +547,8 @@ export async function serveLlms(env, origin) {
     '',
     ...jiang.map((s) => `- [${s.title}](${SITE}/wkseries/${encodeURIComponent(s.id)})：${s.count} 篇`),
     '',
-    ...(ouyi.length ? [`## ${OY_NAME}`, '',
-      ...ouyi.map((s) => `- [${s.title}](${SITE}/wkseries/${encodeURIComponent(s.id)})：${s.juans} 卷 ${s.count} 章`), ''] : []),
+    ...cbs.flatMap(({ cb, list }) => [`## ${cb.name}`, '',
+      ...list.map((s) => `- [${s.title}](${SITE}/wkseries/${encodeURIComponent(s.id)})：${s.lib === 'oy' ? `${s.juans} 卷 ${s.count} 章` : `${s.src.author}，${cbSize(s)}`}`), '']),
     '## 音频系列',
     '',
     ...cat.series.map((s) => `- [${s.title}](${SITE}/series/${encodeURIComponent(s.id)})：${s.cat || ''}，${s.count} 集`),

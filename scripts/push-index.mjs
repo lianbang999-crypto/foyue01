@@ -7,6 +7,7 @@
 //   最后一个参数：daan-books（大安法师七部著述，进 foyue-wenku / chunks_fts）
 //               daan-missing（find-gaps.mjs 列出的旧块，只补向量）
 //               ouyi（蕅益大师文库，进 foyue-ouyi / chunks_ouyi，没有就新建）
+//               jinglun（经论文库，进 foyue-jinglun / chunks_jinglun，没有就新建；可按书查）
 //
 // 要先跑 build-index.py --set <同一批>（check 只要 --fts-only 那份，不必向量化）。
 // 环境变量：CLOUDFLARE_API_TOKEN（Vectorize 编辑 + D1 编辑）、CLOUDFLARE_ACCOUNT_ID。
@@ -31,7 +32,13 @@ export const SETS = {
   },
   ouyi: {
     index: 'foyue-ouyi', table: 'chunks_ouyi', create: true,
-    owns: (id) => /^oy\d\d-\d\d-\d{3}$/.test(id), fold: foldHan,
+    owns: (id) => /^oy\d\d-\d\d-\d{3}$/.test(id), fold: foldHan, about: '蕅益大师文库（莲宝）',
+  },
+  // ref 大正藏册页、sec 所在章节，全文表多存这两栏；章节名也进关键词索引。
+  // filter：向量库要能按书筛，这一项须在灌入之前建好，后补的只管得到后来灌的
+  jinglun: {
+    index: 'foyue-jinglun', table: 'chunks_jinglun', create: true, cols: ['ref', 'sec'], filter: 'sid',
+    owns: (id) => /^jl\d\d-\d{2,3}-\d{3}$/.test(id), fold: foldHan, about: '经论文库（莲宝）',
   },
 };
 export const D1 = 'aeaff457-aa95-476b-8c2d-352070ddaa2e';   // foyue-wenku-fts，与 wrangler.jsonc 的 KB 同一个库
@@ -84,8 +91,9 @@ export function cloudflare({ env, fetch = globalThis.fetch, sleep = (ms) => new 
 export async function run({ mode, set, rows, vectors, probes = [], env, fetch = globalThis.fetch, log = console.log,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const S = SETS[set];
-  if (!S || !['check', 'write', 'remove'].includes(mode)) throw new Error('用法：push-index.mjs check|write|remove daan-books|ouyi');
+  if (!S || !['check', 'write', 'remove'].includes(mode)) throw new Error('用法：push-index.mjs check|write|remove daan-books|ouyi|jinglun');
   const { cf, post, sql, idsOf } = cloudflare({ env, fetch, sleep });
+  const COLS = ['cid', 'text', 'title', 'series', 'path', 'kind', ...(S.cols || [])];
 
   // —— 本批自查：id 不重复，且都归这一批管（绝不碰别的块）——
   const ids = rows.map((r) => r.cid);
@@ -155,12 +163,22 @@ export async function run({ mode, set, rows, vectors, probes = [], env, fetch = 
   if (!info) {
     // 度量与老库取同一种，两边的相似度才可比
     const metric = (await cf(V('foyue-wenku'))).config.metric;
-    await post('/vectorize/v2/indexes', { name: S.index, description: '蕅益大师文库（莲宝）', config: { dimensions: DIMS, metric } });
+    await post('/vectorize/v2/indexes', { name: S.index, description: S.about, config: { dimensions: DIMS, metric } });
     log(`已新建向量库 ${S.index}（${DIMS} 维，${metric}）`);
+  }
+  if (S.filter) {
+    const has = async () => ((await cf(`${V(S.index)}/metadata_index/list`))?.metadataIndexes || []).some((x) => x.propertyName === S.filter);
+    if (!(await has())) {
+      if (before.size) throw new Error(`${S.index} 已有资料，却没有按「${S.filter}」筛选的索引：先 remove 再 write`);
+      await post(`${V(S.index)}/metadata_index/create`, { propertyName: S.filter, indexType: 'string' });
+      for (let i = 0; i < 40 && !(await has()); i++) await sleep(3000);
+      if (!(await has())) throw new Error(`按「${S.filter}」筛选的索引还没建好，过几分钟再 write`);
+      log(`已建好按书筛选的索引（${S.filter}）`);
+    }
   }
   if (!hasTable) {
     await sql(`CREATE VIRTUAL TABLE IF NOT EXISTS ${S.table} USING fts5(`
-      + 'bigrams, cid UNINDEXED, text UNINDEXED, title UNINDEXED, series UNINDEXED, path UNINDEXED, kind UNINDEXED)');
+      + `bigrams, ${COLS.map((c) => `${c} UNINDEXED`).join(', ')})`);
     log(`已新建全文表 ${S.table}`);
   }
   for (const part of chunksOf(vectors, VEC_BATCH)) {
@@ -172,10 +190,10 @@ export async function run({ mode, set, rows, vectors, probes = [], env, fetch = 
   // 参数一律走 json_each，一条语句一个参数，绕开 D1 每句 100 个参数的上限。
   // 只补向量时用 insert（已有的 id 一概不覆盖），全文表一行不动
   for (const part of S.vectorsOnly ? [] : chunksOf(rows, ROW_BATCH)) {
-    const data = JSON.stringify(part.map((r) => [cjkBigrams(S.fold(r.text)).join(' '), r.cid, r.text, r.title, r.series, r.path, r.kind]));
+    const data = JSON.stringify(part.map((r) => [cjkBigrams(S.fold(r.sec ? `${r.sec}\n${r.text}` : r.text)).join(' '), ...COLS.map((c) => r[c])]));
     await sql(`DELETE FROM ${S.table} WHERE cid IN (SELECT json_extract(value,'$[1]') FROM json_each(?1))`, data);
-    await sql(`INSERT INTO ${S.table}(bigrams,cid,text,title,series,path,kind) SELECT `
-      + [0, 1, 2, 3, 4, 5, 6].map((i) => `json_extract(value,'$[${i}]')`).join(',') + ' FROM json_each(?1)', data);
+    await sql(`INSERT INTO ${S.table}(${['bigrams', ...COLS].join(',')}) SELECT `
+      + ['bigrams', ...COLS].map((_, i) => `json_extract(value,'$[${i}]')`).join(',') + ' FROM json_each(?1)', data);
   }
   log(S.vectorsOnly ? '全文行原本就在，没有改动' : `全文已写入 ${rows.length} 行`);
 

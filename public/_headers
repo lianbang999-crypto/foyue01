@@ -39,8 +39,12 @@
   Cache-Control: public, max-age=31536000, immutable
 /fonts/ouyi/*
   Cache-Control: public, max-age=31536000, immutable
+/fonts/jinglun/*
+  Cache-Control: public, max-age=31536000, immutable
 # 切片目录表：重跑 build-font-subset.py / build-ouyi-font.py 时才变
 /fonts/ouyi.css
+  Cache-Control: public, max-age=86400, s-maxage=604800
+/fonts/jinglun.css
   Cache-Control: public, max-age=86400, s-maxage=604800
 /fonts/wenkai.css
   Cache-Control: public, max-age=86400, s-maxage=604800

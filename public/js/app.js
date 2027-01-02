@@ -8,7 +8,7 @@ import {
   nowMs, setClockSkew, clockSkewMs, EPOCH_UTC_MS,
 } from './station.js';
 import { SERIES_INTROS } from './intros.js';
-import { OY_NAME, isOy, oyChapter, oyFind, oyInline, oySource, oyPunct } from './oytext.js';
+import { CB, cbOf, isCbPath, oyChapter, oyLocate, oyInline, oySource, oyPunct } from './oytext.js';
 import { initI18n } from './i18n.js';
 import {
   markDialog, setBackgroundInert, trapTab, initSkipLink, announce,
@@ -85,7 +85,7 @@ async function init() {
   // 区别仅在正文得自己取一次。URL 一并归一到 hash 形式，站内导航与分享沿用同一套。
   if (!location.hash) {
     const m = location.pathname.match(/^\/(read|wkseries|qa|series)\/(.+?)\/?$/);
-    // 引文链接 /read/oyNN/<章>?q=<引文>：记下引文，正文排好后滚到那一段
+    // 引文链接 /read/<书>/<章>?q=<引文>（蕅益大师文库、经论文库）：记下引文，正文排好后滚到那一句
     if (m) { oyQuote = new URLSearchParams(location.search).get('q') || ''; history.replaceState(null, '', `/#${m[1]}/${m[2]}`); }
   }
   // 入口域名感知（同一 Worker，不拆站）：无锚点访问默认直达对应模块
@@ -457,6 +457,7 @@ async function route() {
   else if (h.startsWith('#wkseries/')) { view = 'wenku'; tab = 'wenku'; openWkSeries(h.slice(10)); }
   else if (h.startsWith('#wcbook/')) { view = 'wenku'; tab = 'wenku'; openWcBook(h.slice(8)); }
   else if (h.startsWith('#wenku/ouyi')) { view = 'wenku'; tab = 'wenku'; showWkPane('oyHome'); }
+  else if (h.startsWith('#wenku/jinglun')) { view = 'wenku'; tab = 'wenku'; showWkPane('jlHome'); }
   else if (h.startsWith('#wenku')) { view = 'wenku'; tab = 'wenku'; showWkPane('wkHome'); renderWkResume(); renderWcShelf(); }
   else if (h.startsWith('#read/')) { view = 'reader'; openChapter(h.slice(6)); tab = reader.backHash === '#wenda' ? 'wenda' : 'wenku'; }
   else if (h.startsWith('#wc/')) { view = 'reader'; openWcArticle(h.slice(4)); tab = reader.backHash === '#wenda' ? 'wenda' : 'wenku'; }
@@ -1514,38 +1515,49 @@ function buildWenku() {
       <span class="t"><strong>${esc(s.title)}</strong><small>${s.count} 篇${na ? ' · 可听本讲音频' : ''}</small></span>
       <span class="go" aria-hidden="true">›</span></a></li>`;
   }).join('') + '</ol>';
-  buildOuyi();
+  buildCb('oy');
+  buildCb('jl');
   renderWkResume();
 }
 
-/* —— 蕅益大师文库：繁体原文，出自 CBETA（版式见 oytext.js，构建见 scripts/build_ouyi.py）—— */
-const OY_FRONT = ['oy01', 'oy02', 'oy03', 'oy14'];   // 文库首页先摆这几部，其余进「全部」
-function buildOuyi() {
-  const list = library.series.filter(isOy);
-  $('#oyShelf').hidden = !list.length;
+/* —— 蕅益大师文库、经论文库：繁体原文，出自 CBETA（版式见 oytext.js，构建见 scripts/build_ouyi.py、build_jinglun.py）—— */
+const CB_FRONT = {   // 文库首页先摆这几部，其余进「全部」
+  oy: ['oy01', 'oy02', 'oy03', 'oy14'],
+  jl: ['jl01', 'jl11', 'jl03', 'jl05'],
+};
+function buildCb(lib) {
+  const list = library.series.filter((s) => s.lib === lib);
+  $(`#${lib}Shelf`).hidden = !list.length;
   if (!list.length) return;
   const row = (s) => `<li><a class="series-card" href="/wkseries/${encodeURIComponent(s.id)}" data-wk="${s.id}">
-      <span class="t"><strong data-raw>${esc(s.title)}</strong><small>${s.juans} 卷 · ${s.count} 章</small></span>
+      <span class="t"><strong data-raw>${esc(s.title)}</strong><small>${cbSize(s)}</small></span>
       <span class="go" aria-hidden="true">›</span></a></li>`;
   const n = list.reduce((k, s) => k + s.count, 0);
-  $('#oyMeta').textContent = `${list.length} 部 · ${n} 章`;
-  $('#oyBooks').innerHTML = list.filter((s) => OY_FRONT.includes(s.id)).map(row).join('')
-    + `<li><a class="series-card" href="#wenku/ouyi"><span class="t"><strong>全部 ${list.length} 部</strong><small>书目与出处</small></span>
+  $(`#${lib}Meta`).textContent = `${list.length} 部 · ${n} 章`;
+  $(`#${lib}Books`).innerHTML = list.filter((s) => CB_FRONT[lib].includes(s.id)).map(row).join('')
+    + `<li><a class="series-card" href="#wenku/${CB[lib].hub}"><span class="t"><strong>全部 ${list.length} 部</strong><small>书目与出处</small></span>
       <span class="go" aria-hidden="true">›</span></a></li>`;
-  $('#oyAllMeta').textContent = `${list.length} 部 · ${n} 章 · 繁体原文`;
-  $('#oyAll').innerHTML = list.map(row).join('');
+  $(`#${lib}AllMeta`).textContent = `${list.length} 部 · ${n} 章 · 繁体原文`;
+  // 经论文库按佛经、天台、净土分组；蕅益大师文库不分
+  const groups = [...new Set(list.map((s) => s.grp || ''))];
+  $(`#${lib}All`).innerHTML = groups.map((g) => (g ? `<li class="fl-grp"><h3>${esc(g)}</h3></li>` : '')
+    + list.filter((s) => (s.grp || '') === g).map(row).join('')).join('');
 }
+/** 一部书的大小：经论文库一卷一章，只说卷数 */
+const cbSize = (s) => (s.lib === 'oy' ? `${s.juans} 卷 · ${s.count} 章` : `${s.juans} 卷`);
 
-/** 补字切片只在真正打开蕅益大师文库的书时才挂，别的读者一字节也不多下 */
-function ensureOyFont() {
-  if ($('#oyFont')) return;
-  const l = document.createElement('link');
-  l.rel = 'stylesheet'; l.href = '/fonts/ouyi.css'; l.id = 'oyFont';
-  document.head.appendChild(l);
+/** 补字切片只在真正打开这两个文库的书时才挂，别的读者一字节也不多下 */
+function ensureCbFont(lib) {
+  for (const href of CB[lib].fonts) {
+    if (document.querySelector(`link[href="${href}"]`)) continue;
+    const l = document.createElement('link');
+    l.rel = 'stylesheet'; l.href = href;
+    document.head.appendChild(l);
+  }
 }
 
 function showWkPane(id) {
-  for (const k of ['wkHome', 'wkSeries', 'wcBook', 'oyHome']) $('#' + k).hidden = k !== id;
+  for (const k of ['wkHome', 'wkSeries', 'wcBook', 'oyHome', 'jlHome']) $('#' + k).hidden = k !== id;
 }
 
 function renderWkResume() {
@@ -1657,19 +1669,19 @@ function openWkSeries(sid) {
   showWkPane('wkSeries');
   $('#wkSeriesName').textContent = s.title;
   const na = audioCountIn(s.id);
-  const oy = isOy(s);
+  const cb = cbOf(s), oy = !!cb;
   $('#wkSeriesName').toggleAttribute('data-raw', oy);
   $('#wkChapList').toggleAttribute('data-raw', oy);
-  $('#wkSeriesBack').dataset.back = oy ? '#wenku/ouyi' : '#wenku';
-  $('#wkSeriesBackT').textContent = oy ? `返回${OY_NAME}` : '返回文库';
+  $('#wkSeriesBack').dataset.back = oy ? `#wenku/${cb.hub}` : '#wenku';
+  $('#wkSeriesBackT').textContent = oy ? `返回${cb.name}` : '返回文库';
   $('#wkSeriesMeta').innerHTML = oy
-    ? `<span data-raw>${esc(s.src.author)}</span> · ${s.juans} 卷 · ${s.count} 章`
+    ? `<span data-raw>${esc(s.src.author)}</span> · ${cbSize(s)}`
     : `${s.count} 篇${na ? ` · 其中 ${na} 篇可听本讲音频` : ''}`;
   $('#wkSeriesSrc').innerHTML = oy ? `${oySource(s)}<br>${oyPunct(s)}。` : '';
-  if (oy) ensureOyFont();
+  if (oy) ensureCbFont(s.lib);
   $('#wkChapList').innerHTML = s.chapters.map((c) =>
     `<li data-read="${s.id}/${c.n}">
-      <span class="n">${c.n}</span>
+      <span class="n">${s.lib === 'jl' && !c.juan ? '附' : c.n}</span>
       <span class="t">${esc(c.title)}${audioOf(`${s.id}/${c.n}`) ? '<small class="has-text">可听</small>' : ''}</span>
       ${chapProgLabel(c)}</li>`
   ).join('');
@@ -1713,7 +1725,7 @@ async function openChapter(spec) {
     chapters: s.chapters, idx: s.chapters.indexOf(chap), path: chap.path, backHash: back, sid,
     title: chap.title, series: s.title, shareHash: `#read/${spec}`, bkSpec: spec,   // 篇目快切/分享/书签用
     heads: chap.heads,   // 成书的几部：小标题所在的段序
-    oy: isOy(s) ? { s, chap } : null,   // 蕅益大师文库：版式与繁简另走一路（oytext.js）
+    oy: cbOf(s) ? { s, chap } : null,   // 蕅益大师文库、经论文库：版式与繁简另走一路（oytext.js）
     sharePath: `/read/${spec}`,   // 对外分享用真实路径：# 之后的部分搜索引擎看不见，转不成外链
   };
   setLS('fy.lastRead', spec, true);   // 文库"继续阅读"用
@@ -1756,7 +1768,7 @@ async function renderReader(title, path, subtitle, html = null) {
   $('#readLine').style.width = '0%';   // 换篇进度线归零
   applyReaderPrefs();
   body.toggleAttribute('data-raw', !!reader.oy);
-  if (reader.oy) { body.lang = 'zh-Hant'; ensureOyFont(); } else body.removeAttribute('lang');
+  if (reader.oy) { body.lang = 'zh-Hant'; ensureCbFont(reader.oy.s.lib); } else body.removeAttribute('lang');
   // 从真实路径（/read/…、/qa/…）进来的头一篇，正文已由 Worker 写进壳里，
   // 段落结构与下面这段生成的完全一致，故直接沿用：省一次取文，也没有先空后满的闪动。
   // 用完即弃标记，站内再翻篇仍走取文。
@@ -1789,16 +1801,18 @@ async function renderReader(title, path, subtitle, html = null) {
   updateRdFoot();
   renderRdRail();
   applyHighlights();                   // 铺划线记号
+  loadPages();                         // 经论文库：大正藏页栏
   // 恢复上次位置：从「我的划线」进来优先定位划线段；否则段落锚点（换字号/行距/设备不漂移），旧记录退回滚动比例
   // setTimeout 不依赖渲染帧，后台标签也能触发（同深链定位的做法，rAF 会拿到过期布局）
   const prog = readProg(path);
   const hlT = pendingHlTarget && pendingHlTarget.path === path ? pendingHlTarget : null;
   pendingHlTarget = null;
-  const at = oyQuote ? oyFind([...body.children].map((x) => x.textContent), oyQuote) : -1;
+  const at = oyQuote ? oyLocate([...body.children].map((x) => x.textContent), oyQuote) : null;
+  CSS.highlights?.delete('fy-quote');
   oyQuote = '';
   setTimeout(() => {
     const kids = body.children;
-    if (at >= 0) scrollToPara(at);
+    if (at) scrollToQuote(at);
     else if (hlT && kids[hlT.p]) {
       scrollToPara(hlT.p);
     } else if (prog && prog.p != null && kids[prog.p]) {
@@ -1810,6 +1824,57 @@ async function renderReader(title, path, subtitle, html = null) {
       window.scrollTo(0, 0);
     }
   }, 30);
+}
+
+/** 滚到引文那一句并标出来。段落不长就与从前一样停在段首；长段直接停在那一句 */
+function scrollToQuote({ p, s, e }) {
+  const el = $('#readerBody').children[p];
+  const range = textRange(el, s, e);
+  if (range && window.Highlight && CSS.highlights) CSS.highlights.set('fy-quote', new Highlight(range));
+  const top = range ? range.getBoundingClientRect().top - el.getBoundingClientRect().top : 0;
+  scrollToPara(p, top > innerHeight * 0.4 ? top : 0);
+}
+/** 段内字位 → Range（不改动正文，划线与进度的字位照旧） */
+function textRange(el, s, e) {
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const r = document.createRange();
+  let n = 0, on = false;
+  for (let t = w.nextNode(); t; t = w.nextNode()) {
+    const len = t.data.length;
+    if (!on && s < n + len) { r.setStart(t, s - n); on = true; }
+    if (on && e <= n + len) { r.setEnd(t, e - n); return r; }
+    n += len;
+  }
+  return null;
+}
+
+/* —— 经论文库的大正藏页栏：「778b」一类小字 ——
+   页栏记在 /text/jlNN/<章>.lb.json，取不到就不标，不耽误看正文。
+   标记是没有文字的空元素，字由 CSS 画出来，所以复制、朗读、划线的字位都不受影响。 */
+async function loadPages() {
+  reader.pages = null;
+  const path = reader.path;
+  if (reader.oy?.s.lib !== 'jl') return;
+  const r = await fetchJson(`/text/${path.replace(/\.txt$/, '.lb.json')}`).catch(() => null);
+  if (!r || reader.path !== path) return;
+  let col = '';
+  reader.pages = r.lb.filter(([, , lb]) => { const c = lb.replace(/\d\d$/, ''), turn = c !== col; col = c; return turn; })
+    .map(([p, at, lb]) => [p + 2, at, lb.replace(/\d\d$/, '')]);   // 前头还有篇眉与章名两段
+  markPages();
+}
+function markPages() {
+  if (!reader.pages) return;
+  const kids = $('#readerBody').children;
+  $('#readerBody').querySelectorAll('i.pg').forEach((x) => x.remove());
+  $('#readerBody').normalize();
+  for (const [p, at, col] of [...reader.pages].reverse()) {   // 从后往前插，前面的字位不动
+    const r = kids[p] && textRange(kids[p], at, at + 1);
+    if (!r) continue;
+    const i = document.createElement('i');
+    i.className = 'pg'; i.dataset.pg = col; i.setAttribute('aria-hidden', 'true');
+    r.collapse(true);
+    r.insertNode(i);
+  }
 }
 
 /* —— 讲记正文整理（2026-12 改版）——
@@ -1902,11 +1967,12 @@ function setReadPct(f) {
 }
 
 // 滚到某段并闪烁提示（划线回看用）
-function scrollToPara(p) {
+function scrollToPara(p, down = 0) {   // down：段内再往下多少像素（长段里的一句）
   const el = $('#readerBody').children[p];
   if (!el) return;
   const topLine = ($('.reader-bar').offsetHeight || 44) + 8;
-  window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + scrollY - topLine - 30));
+  window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + down + scrollY - topLine - 30));
+  if (down) return;   // 一屏装不下的长段不必整段闪，那一句自己标着色
   el.classList.add('hl-flash');
   setTimeout(() => el.classList.remove('hl-flash'), 2400);
 }
@@ -1989,6 +2055,7 @@ function applyHighlights() {
     }
     el.innerHTML = html + esc(txt.slice(pos));
   });
+  markPages();
 }
 
 function addHighlight() {
@@ -2031,7 +2098,7 @@ function renderHlSheet() {
     ? groups.map((g) =>
       `<p class="hl-group">《${esc(g.series)}》· ${esc(g.title)}</p>` +
       g.arr.map((h) =>
-        `<button class="sheet-row hl-row"${g.path.startsWith('oy') ? ' data-raw' : ''} data-hl-open="${esc(g.path)}" data-hl-p="${h.p}">
+        `<button class="sheet-row hl-row"${isCbPath(g.path) ? ' data-raw' : ''} data-hl-open="${esc(g.path)}" data-hl-p="${h.p}">
           <span class="hl-quote">${esc(h.t || '（划线段落）')} …</span></button>`).join('')).join('')
     : '<p class="bk-note">还没有划线。阅读时选中经文，点「划 线」即可留下记号。</p>';
 }
@@ -3947,8 +4014,8 @@ function bindEvents() {
     res.innerHTML = (hits.length || wcHits.length)
       ? hits.map(({ s, c }) =>
         `<li data-read="${s.id}/${c.n}">
-          <span class="n">${c.n}</span>
-          <span class="t"${isOy(s) ? ' data-raw' : ''}>${esc(c.title)}<small>《${esc(s.title)}》</small></span>
+          <span class="n">${s.lib === 'jl' && !c.juan ? '附' : c.n}</span>
+          <span class="t"${cbOf(s) ? ' data-raw' : ''}>${esc(c.title)}<small>《${esc(s.title)}》</small></span>
           ${chapProgLabel(c)}</li>`).join('')
         + wcHits.map((it) =>
         `<li data-read="wc/${it.id}">

@@ -25,6 +25,7 @@ export function whoSaid(s) {
   if (isSutra(p)) return { k: 'jing', tag: '佛经原文', who: SUTRAS.find((x) => x.path === p).name };
   if (p === 'jing/02.txt' || p === 'jing/14.txt') return { k: 'zu', tag: '祖师原文', who: '印光大师' };   // 重刊序与跋
   if (p.startsWith('jing/')) return { k: '', tag: '净土五经', who: '' };
+  if (/^jl\d+\//.test(p)) return { k: '', tag: '经论原文', who: '' };   // 经论文库：佛经与各家论疏都有，只标书名，不猜是谁的话
   if (/^oy\d+\//.test(p)) return { k: 'zu', tag: '祖师原文', who: '蕅益大師' };
   if (s.kind === 'wc' || p.startsWith('wc/')) return { k: 'zu', tag: '祖师原文', who: '印光大师' };
   if (s.by) return { k: 'shi', tag: '法师著述', who: s.by };

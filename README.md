@@ -18,6 +18,9 @@
   `library.json` 里带 `lib: "oy"` 的各部就是，`seriesCount` / `chapterCount` 只数大安法师文库，不含它。
   章节网址 `/read/oyNN/<章>`，`juan` 是原书卷次，id 与章次上线后不再改动。
   引文链接写 `/read/oyNN/<章>?q=<引文>`，打开后滚到含这段引文的段落。版式见 `js/oytext.js`（网页与 Worker 共用）
+- **经论文库**：11 部 235 章（《华严》《璎珞》《大智度论》与天台、净土祖师论疏），供选佛谱的引文使用，繁体原文，出自 CBETA（见 `/jinglun-source.html`）。
+  `library.json` 里 `lib: "jl"`，网址 `/read/jlNN/<卷>`：**章号就是卷号**，卷首的序是 0，上线后不再改动；`?q=<引文>` 直接停在那一句。
+  每章旁边的 `<章>.lb.json` 记大正藏页、栏、行，阅读页标页栏，莲宝的资料带册页。两个文库的版式、书目、出处共用 `js/oytext.js` 的 `CB` 表
 - **讲记 ⇄ 音频**：`js/pairs.js` 25 组对照（字数 ÷ 录音分钟 150–205 字/分逐集核对），
   讲记页「听本讲」、播放器「看文稿」
 - **莲宝**（原「问法」「问道」）：依据四选一 —— 大安法师文库与蕅益大师文库走本站 `/api/ask`（后者带 `lib:'oy'`）；
@@ -82,6 +85,8 @@
 - **蕅益大师文库另立一套索引**：向量库 `foyue-ouyi`、全文表 `chunks_ouyi`。`foyue-wenku` 不只本站在读
   （`agent/`、蓮寶 App 都把里头的每一段当作大安法师文库），混在一起就会把蕅益大师的话说成大安法师讲的。
   原文是繁体且多异体字，索引与查询两边都先过 [worker/zh.js](worker/zh.js) 的 `foldHan`
+- **经论文库也另立一套**：向量库 `foyue-jinglun`（带 `sid` 筛选，可只查一部书）、全文表 `chunks_jinglun`，每块另存册页 `ref` 与所在章节 `sec`。
+  章节名取自原书标题与 [worker/outline.js](worker/outline.js)（原书只用一句话起头的段落，补上它讲的是哪一教）
 - 重建大安法师文库的索引（两份必须一起重灌）：
   ```bash
   SF_KEY=sk-xxx python3 scripts/build-index.py
@@ -140,7 +145,8 @@ scripts/
   build_daan_books.py 大安法师著述（校对定版）/ 七种 txt → public/text/s39–s45 + library.json，逐字校验；
                       由 build-library.py 调用，也可在任何系统上单独运行
   build_ouyi.py       CBETA XML（固定 commit + sha256）→ public/text/oy*/ + library.json + ouyi-source.html，逐字校验
-  build-ouyi-font.py  蕅益大师文库的补字切片 → public/fonts/ouyi/
+  build_jinglun.py    经论文库，同上 → public/text/jl*/（正文与 .lb.json）+ library.json + jinglun-source.html
+  build-ouyi-font.py  蕅益大师文库的补字切片 → public/fonts/ouyi/；加参数 jinglun 切经论文库的
   build-index.py      public/text/ → 切块 → bge-m3 向量化 → vectors.ndjson（灌入 Vectorize）
   push-index.mjs      把一批新书补进两份索引：核对模型 → upsert → 核对数目（不动原有的块）
   build-app-assets.py public/ → 安卓 APP 的 assets（并按 worker/css.js 的 ORDER 预拼 all.css）

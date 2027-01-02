@@ -321,6 +321,11 @@ body:not([data-skin="jsl"]) .flower-list :is(.series-card, li[data-wc]) { paddin
 .reader h3 { font-size: 1.14em; line-height: 1.6; margin: 1.6em 0 0.6em; letter-spacing: 0.04em; }
 .reader h4 { font-size: 1.04em; line-height: 1.6; margin: 1.3em 0 0.5em; color: var(--accent); letter-spacing: 0.03em; }
 .reader .jz { font-size: 0.86em; color: var(--ink-2); }
+/* 大正藏页栏（经论文库）：空元素，字画在 ::before 里，复制与朗读都带不出来 */
+.reader .pg::before { content: attr(data-pg); font: 500 0.6em/1 var(--sans, sans-serif); color: var(--ink-cap); vertical-align: 0.5em; margin: 0 0.35em; letter-spacing: 0; user-select: none; -webkit-user-select: none; }
+::highlight(fy-quote) { background-color: color-mix(in srgb, var(--gold, #c9a227) 32%, transparent); }
+.flower-list > .fl-grp { border-bottom: 0; padding: 18px 0 2px; }
+.fl-grp h3 { font-size: 0.95rem; font-weight: 600; color: var(--accent); letter-spacing: 0.12em; margin: 0; }
 .reader .oy-by { text-indent: 0; text-align: center; font-size: 0.88em; line-height: 1.7; color: var(--ink-cap); margin-bottom: 0.4em; }
 .reader .oy-by + :not(.oy-by) { margin-top: 1.2em; }
 .reader .oy-jing { text-indent: 0; margin: 1.1em 0 0.7em; padding: 0.1em 0 0.1em 0.8em; border-left: 3px solid var(--accent-soft); }
