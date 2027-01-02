@@ -139,9 +139,10 @@ test('a question on a 天台 stage always gets that stage of that teaching, what
   const path = '/api/ask/passages';
   const r = await ask({ q: '別教初住與圓教初住，各斷什麼惑？', lib: 'jl', kw: ['无明'], vec: ['jl09-05-003'] });
   const [one, two] = r.user.split('【2】');
-  assert.match(one, /〔四教仪本位〕〔所在章节：別教〕\n次明十住者，一發心住（斷三界見惑盡/);
-  assert.match(two.split('【3】')[0], /〔四教仪本位〕〔所在章节：圓教〕\n次入初住。斷一品無明/);
-  assert.match(r.system, /十一、标〔四教仪本位〕/);
+  assert.match(one, /〔四教仪本位：别教十住位，初住即发心住〕\n次明十住者，一發心住（斷三界見惑盡/);
+  assert.match(two.split('【3】')[0], /〔四教仪本位：圆教十住位，初住即发心住〕\n次入初住。斷一品無明/);
+  assert.ok(!one.includes('次明十地者'));   // 只给那一位，不连着后面几位
+  assert.match(r.system, /十一、标〔四教仪本位〕.*。$/);
   assert.match(r.sources[0].ref, /^T46n1931, p\. 778[abc]\d\d/);
   assert.equal(r.sources[0].sec, '別教');
   // 出处卡点开要落得到那一段
