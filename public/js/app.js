@@ -4702,7 +4702,7 @@ function bindEvents() {
   // 上限只写在 CSS（.ask-composer textarea 的 max-height），此处不复述那个数字。
   $('#askText').addEventListener('input', () => { growInput(); syncAskUI(); });
   $('#askBack').addEventListener('click', () => { location.hash = askBackHash; });
-  // 依据四选一（大安法师文库 / 印光法师文钞 / 蕅益大师文库 / 大安与文钞都看）与语音提问
+  // 依据五选一（大安法师文库 / 印光法师文钞 / 蕅益大师文库 / 经论文库 / 大安与文钞都看）与语音提问
   // 手机上平时收起，点输入框左边的小钮才展开；选好即收
   const dock = document.querySelector('.ask-dock');
   const setBasisOpen = (open) => {

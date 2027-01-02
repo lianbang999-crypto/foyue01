@@ -1,5 +1,5 @@
 // 莲宝（原「问法」「问道」，2026-12 改名）：文库 RAG 问答（检索 → 流式作答 → 引用跳原文）。
-// 依据四选一（A3）：大安法师文库、蕅益大师文库（本站 /api/ask，后者带 lib:'oy'）/ 印光法师文钞（文钞站的问答服务）/
+// 依据五选一（A3）：大安法师文库、蕅益大师文库、经论文库（本站 /api/ask，后两者带 lib:'oy'、lib:'jl'）/ 印光法师文钞（文钞站的问答服务）/
 // 大安与文钞都看。一答只依一位大德的文字，「都看」也是分节各答各的 —— 谁的话归谁，不可混。
 //
 // 2026-09 重做为独占整屏的请益堂：语录式「问／答」、出处卡、往问（本机近 30 段）。
@@ -12,7 +12,7 @@ import { makeQuotePoster, openPoster, trimQuote } from './poster.js';
 import { bjParts } from './station.js';
 import { announce } from './a11y.js';
 import { askWenchao } from './wenchao.js';
-import { isOy } from './oytext.js';
+import { isOy, isCbPath } from './oytext.js';
 import { bindMic } from './mic.js';
 
 /* ================= 状态 ================= */
@@ -58,8 +58,17 @@ const STARTERS_OY = [
   ['修心', '蕅益大师怎样讲现前一念心？'],
 ];
 
+// 依据选了经论文库时换这一组
+const STARTERS_JL = [
+  ['教观', '《天台四教仪》怎样讲圆教初住？'],
+  ['位次', '别教初住断什么惑？'],
+  ['净土', '《往生论注》怎样讲五念门？'],
+  ['观经', '善导大师怎样讲至诚心？'],
+  ['止观', '《摩诃止观》讲的十乘观法是哪十种？'],
+];
+
 /* ================= 依据（A3） ================= */
-const BASES = { daan: '大安法师文库', wc: '印光法师文钞', oy: '蕅益大师文库', both: '大安与文钞都看' };
+const BASES = { daan: '大安法师文库', wc: '印光法师文钞', oy: '蕅益大师文库', jl: '经论文库', both: '大安与文钞都看' };
 export function askBasis() { const b = localStorage.getItem('fy.askBasis'); return BASES[b] ? b : 'daan'; }
 export function setAskBasis(b) {
   if (!BASES[b]) return;
@@ -78,7 +87,7 @@ export function syncBasisUI() {
   // 手机上依据收成一个小钮：钮上写短名，读屏写全名
   const sel = $('#askBasisBtn');
   if (sel) {
-    $('#askBasisShort').textContent = { daan: '大安', wc: '文钞', oy: '蕅益', both: '都看' }[b];
+    $('#askBasisShort').textContent = { daan: '大安', wc: '文钞', oy: '蕅益', jl: '经论', both: '都看' }[b];
     sel.setAttribute('aria-label', `选择依据：${BASES[b]}`);
   }
 }
@@ -289,11 +298,13 @@ function emptyHtml() {
   const n = lib ? corpusSize(lib) : 0;
   const oy = askBasis() === 'oy';
   const oyN = lib ? lib.series.filter(isOy).length : 0;
-  const today = oy ? null : todayQuestion();   // 今日一问取自大安法师的《学佛问答》，不拿去问蕅益大师文库
+  const jl = askBasis() === 'jl';
+  const jlN = lib ? lib.series.filter((s) => s.lib === 'jl').length : 0;
+  const today = oy || jl ? null : todayQuestion();   // 今日一问取自大安法师的《学佛问答》，不拿去问蕅益大师文库
   const recent = listed().filter((t) => t !== cur).slice(0, 3);
   return `<div class="ask-empty">
     <p class="ask-eyebrow">问莲宝</p>
-    <p class="ask-lead">问净土修学之事。莲宝依${oy ? `蕅益大师${oyN ? ` <b>${oyN}</b> 部` : ''}著述` : askBasis() === 'wc' ? '印光法师文钞' : askBasis() === 'both' ? `大安法师${n ? ` <b>${n}</b> 篇` : ''}讲记与印光法师文钞` : `大安法师${n ? ` <b>${n}</b> 篇` : ''}讲记与问答`}作答，每句注明出处，点编号可看原文。</p>
+    <p class="ask-lead">问净土修学之事。莲宝依${jl ? `佛经与祖师论疏${jlN ? ` <b>${jlN}</b> 部` : ''}` : oy ? `蕅益大师${oyN ? ` <b>${oyN}</b> 部` : ''}著述` : askBasis() === 'wc' ? '印光法师文钞' : askBasis() === 'both' ? `大安法师${n ? ` <b>${n}</b> 篇` : ''}讲记与印光法师文钞` : `大安法师${n ? ` <b>${n}</b> 篇` : ''}讲记与问答`}作答，每句注明出处，点编号可看原文。</p>
     ${today ? `<section class="ask-today">
       <p class="ask-eyebrow">今日一问 · ${cnDate(Date.now())}</p>
       <button class="today-q" data-q="${esc(today.title)}"><span>${esc(today.title)}</span><em>问此题 ›</em></button>
@@ -301,7 +312,7 @@ function emptyHtml() {
     </section>` : ''}
     <section class="ask-group">
       <p class="ask-eyebrow">常问</p>
-      ${(oy ? STARTERS_OY : STARTERS).map(([t, q]) => `<button class="ask-starter" data-q="${esc(q)}"><i>${t}</i><span>${esc(q)}</span></button>`).join('')}
+      ${(jl ? STARTERS_JL : oy ? STARTERS_OY : STARTERS).map(([t, q]) => `<button class="ask-starter" data-q="${esc(q)}"><i>${t}</i><span>${esc(q)}</span></button>`).join('')}
     </section>
     ${recent.length ? `<section class="ask-group">
       <p class="ask-eyebrow">往问</p>
@@ -312,12 +323,13 @@ function emptyHtml() {
 }
 
 const oySrc = (s) => /^oy\d+\//.test(s.path || '');
+const oldSrc = (s) => isCbPath(s.path || '');   // 蕅益大师文库与经论文库：繁体原文，不过字表
 /** 出处上写明著者：一书几人执笔的（善导大师疏、大安法师讲），或整个文库是另一位大师的 */
 const byOf = (s) => (oySrc(s) ? '蕅益大師' : s.by || '');
 
 // 引用按钮统一带出处数据（s=系列 t=篇名 b=著者 x=摘录 a=定位句 n=编号），点击弹出处预览不打断对话
 const citeData = (s) =>
-  `${oySrc(s) ? 'data-raw ' : ''}data-b="${esc(byOf(s))}" data-a="${esc(s.a || '')}" data-path="${esc(s.path)}" data-n="${s.n}" data-s="${esc(s.series)}" data-t="${esc(s.title)}" data-x="${esc(s.x || '')}"`;
+  `${oldSrc(s) ? 'data-raw ' : ''}data-b="${esc(byOf(s))}" data-a="${esc(s.a || '')}" data-path="${esc(s.path)}" data-n="${s.n}" data-s="${esc(s.series)}" data-t="${esc(s.title + (s.sec ? ' · ' + s.sec : ''))}" data-x="${esc(s.x || '')}"`;
 
 // 答里抄录的繁体原文：选了繁体界面时别再过一遍字表，否则「經云」会变成「經雲」。只看有没有常见的繁体专用字
 const TRAD_RE = /[無說經義為於觀眾應與釋證實則總滅覺禪淨業寶體論種聞見處讀從時來過個們這對發願戒歸總緣諸學頓漸圓藏別]/;
@@ -325,7 +337,7 @@ const rawQuotes = (h) => h.replace(/「[^「」]{4,}」|“[^“”]{4,}”/g, (
 
 function inline(h, sources, cited) {
   h = h.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');   // 最简 Markdown：加粗
-  if (sources.some(oySrc)) h = rawQuotes(h);
+  if (sources.some(oldSrc)) h = rawQuotes(h);
   return h.replace(/\[(\d{1,2})\]/g, (_, n) => {                // [n] → 出处引用角标
     const s = sources[Number(n) - 1];
     if (!s) return `[${n}]`;
@@ -562,7 +574,7 @@ export async function sendQuestion(q) {
     };
     if (basis !== 'wc') {
       if (basis === 'both') answer = '## 大安法师讲记\n';
-      verify = await askLib(basis === 'oy' ? 'oy' : 'daan', q, history, askCtrl.signal, (l) => onSources(l), onDelta);
+      verify = await askLib(basis === 'oy' || basis === 'jl' ? basis : 'daan', q, history, askCtrl.signal, (l) => onSources(l), onDelta);
     }
     if (basis === 'wc' || basis === 'both') {
       // 大安与文钞都看：文钞的编号接在讲记之后，角标不撞号
@@ -813,8 +825,9 @@ export function shareAnswer(q, a, sources) {
   const seriesList = [...new Set((sources || []).map((s) => s.series).filter(Boolean))].slice(0, 2);
   const onlyWc = (sources || []).length && sources.every((s) => s.kind === 'wc');
   const onlyOy = (sources || []).length && sources.every(oySrc);
+  const onlyJl = (sources || []).length && sources.every((s) => /^jl\d+\//.test(s.path || ''));
   const srcLine = seriesList.length
-    ? `—— 依《${seriesList.join('》《')}》${onlyOy ? ' · 蕅益大师' : onlyWc ? '' : '讲记开示'}`
+    ? `—— 依《${seriesList.join('》《')}》${onlyOy ? ' · 蕅益大师' : onlyWc || onlyJl ? '' : '讲记开示'}`
     : '—— 依佛乐文库讲记开示';
   openPoster(makeQuotePoster, {
     T: trans(),
