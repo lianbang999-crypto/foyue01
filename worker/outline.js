@@ -210,3 +210,5 @@ export function stagesIn(q) {
   }
   return out.slice(0, 4);
 }
+const WEI = { 信: '十信位', 住: '十住位，初住即发心住', 行: '十行位，初行即欢喜行', 向: '十回向位', 地: '十地位，初地即欢喜地', 觉: '等觉、妙觉位', 五品: '五品弟子位', 声闻: '声闻位', 菩萨: '菩萨位', '': '位次' };
+export const stageName = (jiao, wei) => `${jiao}教${WEI[wei]}`;
