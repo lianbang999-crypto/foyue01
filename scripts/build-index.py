@@ -19,9 +19,10 @@
 # **两份的块 id 必须完全一致** —— 融合就是靠 id 对齐的。故两份由同一次切块产出，
 # 切块逻辑（CHUNK/OVERLAP/split_chunks）改动后两份都要重灌，不能只灌一份。
 #
-# 两个文库，两套索引，绝不混在一处：
+# 三个文库，三套索引，绝不混在一处：
 #   大安法师文库   向量库 foyue-wenku，全文表 chunks_fts   （讲记、著述、问答）
 #   蕅益大师文库   向量库 foyue-ouyi， 全文表 chunks_ouyi
+#   经论文库       向量库 foyue-jinglun，全文表 chunks_jinglun（佛经与祖师论疏；每块另带书、卷、大正藏册页与所在章节，可按书查）
 # foyue-wenku 不只本站在读（agent/、蓮寶 App 都把里头的每一段当作「大安法师文库」），
 # 蕅益大师的文字一旦混进去，就会被说成是大安法师讲的。分开存，才从根上错不了。
 #
@@ -34,7 +35,7 @@
 #   SF_KEY=sk-xxx python3 scripts/build-index.py   # 两份都出（要向量化，几分钟）
 #   python3 scripts/build-index.py --local --shard 0/6   # 不用密钥：下载同一个公开模型自己算，分六份的第一份
 #   python3 scripts/build-index.py --probe      # 自己算 20 段老讲记，给 push-index.mjs 核对模型用
-#   以上都可加 --set daan（默认，大安法师文库全部）/ daan-books（s39–s45 七部著述）/ ouyi（蕅益大师文库）
+#   以上都可加 --set daan（默认，大安法师文库全部）/ daan-books（s39–s45 七部著述）/ ouyi（蕅益大师文库）/ jinglun（经论文库）
 
 import json, os, re, sys, time, urllib.request
 from pathlib import Path
@@ -43,11 +44,12 @@ ROOT = Path(__file__).resolve().parent.parent
 LIB = json.loads((ROOT / 'public/library.json').read_text('utf-8'))
 
 SET = sys.argv[sys.argv.index('--set') + 1] if '--set' in sys.argv else 'daan'
-if SET not in ('daan', 'daan-books', 'daan-missing', 'ouyi'):
-    sys.exit(f'不认得的 --set {SET}：只有 daan / daan-books / daan-missing / ouyi')
+if SET not in ('daan', 'daan-books', 'daan-missing', 'ouyi', 'jinglun'):
+    sys.exit(f'不认得的 --set {SET}：只有 daan / daan-books / daan-missing / ouyi / jinglun')
 MISSING = SET == 'daan-missing'   # 大安法师文库里向量库缺的那些块，名单由 find-gaps.mjs 列出
 DAAN_BOOKS = {f's{n}' for n in range(39, 46)}   # 2026-12-28 上架的七部著述
-OUYI = SET == 'ouyi'
+CB = {'ouyi': 'oy', 'jinglun': 'jl'}.get(SET)   # 繁体原文的两个文库：library.json 里的 lib；大安法师文库为 None
+JL = CB == 'jl'
 TAG = '' if SET == 'daan' else f'.{SET}'
 OUT = ROOT / f'scripts/vectors{TAG}.ndjson'
 KB_OUT = ROOT / f'scripts/kb-rows{TAG}.ndjson'
@@ -125,8 +127,8 @@ def fold_han(s: str) -> str:
 
 
 def embed_text(chunk: str) -> str:
-    """送去向量化的文字。大安法师文库就是原块；蕅益大师文库去记号、转简体"""
-    return fold_han(MARK.sub('', chunk)).strip() if OUYI else chunk
+    """送去向量化的文字。大安法师文库就是原块；繁体原文的两个文库去记号、转简体"""
+    return fold_han(MARK.sub('', chunk)).strip() if CB else chunk
 
 
 def embed_local(texts: list[str]) -> list[list[float]]:
@@ -154,25 +156,76 @@ def embed(texts: list[str], key: str, retries=5) -> list[list[float]]:
     raise RuntimeError('embedding 连续失败')
 
 
+# ---- 经论文库：每块在书里的位置 ----
+OUTLINE = json.loads(re.search(r'OUTLINE = (\{.*?\});', (ROOT / 'worker/outline.js').read_text('utf-8'), re.S)[1])
+
+
+def sections(path: str, text: str, starts: list, extra: list) -> list[tuple[int, str]]:
+    """[(起点字位, 章节名)]：原书标题，加上 worker/outline.js 里补的段落大意。与 Worker 的 sectionAt 同一套规则"""
+    out, h2 = [], ''
+    for m in re.finditer(r'^(#{2,3}) (.*)$', text, re.M):
+        if m[1] == '##':
+            h2 = m[2]
+        out.append((m.start(), m[2] if m[1] == '##' or not h2 else f'{h2} · {m[2]}'))
+    for anchor, name in OUTLINE.get(path, []):
+        if anchor and text.count(anchor) != 1:
+            sys.exit(f'！outline.js：{path} 里「{anchor}」出现 {text.count(anchor)} 次，应为一次')
+        out.append((text.index(anchor), name))
+    out += [(starts[i], name) for i, name in extra]   # CBETA 目录点里有、正文里没有标题的
+    return sorted(out, key=lambda x: x[0])
+
+
+class Pages:
+    """块 → 大正藏册页。行号表由 build_jinglun.py 写在正文旁边"""
+
+    def __init__(self, path: str, text: str):
+        d = json.loads((ROOT / 'public/text' / path).with_suffix('.lb.json').read_text('utf-8'))
+        self.vol, self.no, self.sec = d['vol'], d['no'], d.get('sec', [])
+        self.starts, starts, at = [], [], 0
+        for line in text.split('\n'):
+            m = re.match(r'(?:#{2,3}|[~>|!-]) ', line)
+            starts.append(at + (len(m[0]) if m else 0))
+            self.starts.append(at)
+            at += len(line) + 1
+        self.at = [(starts[i] + off, lb) for i, off, lb in d['lb']]
+
+    def lb(self, pos: int) -> str:
+        return next((lb for at, lb in reversed(self.at) if at <= pos), self.at[0][1])
+
+    def ref(self, a: int, b: int) -> str:
+        x, y = self.lb(a), self.lb(b - 1)
+        return f'{self.vol}n{int(self.no):04d}, p. {x}' + ('' if x == y else f'-{y}')
+
+
 # ---- 收集全部块 ----
 items = []  # (id, text, metadata)
 for s in LIB['series']:
-    if bool(s.get('lib')) != OUYI:
-        continue          # 蕅益大师文库另立一套索引（见文件头），两边绝不互收
+    if s.get('lib') != CB:
+        continue          # 各文库各有一套索引（见文件头），绝不互收
     if SET == 'daan-books' and s['id'] not in DAAN_BOOKS:
         continue
     for c in s['chapters']:
         text = (ROOT / 'public/text' / c['path']).read_text('utf-8')
-        if OUYI:
+        if CB:
             lines = text.split('\n')
             if sum(len(x) for x in lines if x.startswith('- ')) > 0.8 * len(text):
                 print(f"  略过纯目次：{c['path']} {c['title']}")
                 continue
-        for j, chunk in enumerate(split_chunks(text, hard=OUYI)):
+        if JL:
+            pages, pos = Pages(c['path'], text), 0
+            secs = sections(c['path'], text, pages.starts, pages.sec)
+        for j, chunk in enumerate(split_chunks(text, hard=bool(CB))):
+            extra = {}
+            if JL:
+                pos = text.index(chunk, pos)   # 正文里没有空行，切块不改字，必找得到
+                end = pos + len(chunk)
+                # 一块若从上一节末尾几个字起头，归到占了大半的那一节
+                sec = next((n for at, n in reversed(secs) if at <= pos + OVERLAP + 20), '')
+                extra = {'sid': s['id'], 'ref': pages.ref(pos, end), 'sec': sec, **({'juan': c['juan']} if c.get('juan') else {})}
             items.append((
                 f"{s['id']}-{c['n']:02d}-{j:03d}", chunk,
                 {'t': chunk, 'title': c['title'], 'series': s['title'], 'path': c['path'],
-                 'kind': '蕅益' if OUYI else '讲记'},
+                 'kind': {'oy': '蕅益', 'jl': '经论'}.get(CB, '讲记'), **extra},
             ))
 n_jiang = len(items)
 if SET == 'daan' or MISSING:
@@ -217,6 +270,7 @@ def write_fts():
             f.write(json.dumps({
                 'cid': vid, 'text': txt, 'title': meta['title'],
                 'series': meta['series'], 'path': meta['path'], 'kind': meta['kind'],
+                **({'ref': meta['ref'], 'sec': meta['sec']} if JL else {}),
             }, ensure_ascii=False) + '\n')
     print(f'\n✓ 全文索引行：{len(items)} 行 → {KB_OUT.name}（{KB_OUT.stat().st_size/1e6:.1f} MB）')
     print('  灌库：ADMIN_TOKEN=xxx python3 scripts/push-kb.py --reset' if SET == 'daan'
@@ -246,7 +300,8 @@ t0 = time.time()
 with open(OUT, 'w', encoding='utf-8') as f:
     for i in range(0, len(items), BATCH):
         batch = items[i:i + BATCH]
-        texts = [embed_text(x[1]) for x in batch]
+        # 经论文库：带上书名与章节一起算。「初发心住」别教、圆教都有，单看那几行分不出是哪一教的
+        texts = [(fold_han(f"《{x[2]['series']}》{x[2]['sec']}\n") if JL else '') + embed_text(x[1]) for x in batch]
         vecs = embed_local(texts) if LOCAL else embed(texts, SF_KEY)
         for (vid, _, meta), v in zip(batch, vecs):
             f.write(json.dumps({'id': vid, 'values': v, 'metadata': meta}, ensure_ascii=False) + '\n')

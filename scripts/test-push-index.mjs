@@ -1,6 +1,7 @@
 // 补索引的演练：假的 Cloudflare 与硅基流动，全文表用真的 SQLite（node:sqlite，带 FTS5）。不连网、不花额度。
 //     python3 scripts/build-index.py --set daan-books --fts-only
 //     python3 scripts/build-index.py --set ouyi --fts-only
+//     python3 scripts/build-index.py --set jinglun --fts-only
 //     node --test scripts/test-push-index.mjs
 // 守的是：老的块一条不动、重跑不会重复、模型对不上就什么也不写、撤下只撤这一批、两位法师的库互不相混。
 import { test } from 'node:test';
@@ -12,7 +13,7 @@ import { findGaps } from './find-gaps.mjs';
 import { cjkBigrams, foldHan } from '../worker/zh.js';
 
 const rowsOf = (set) => readFileSync(new URL(`./kb-rows.${set}.ndjson`, import.meta.url), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-const BOOKS = rowsOf('daan-books'), OUYI = rowsOf('ouyi');
+const BOOKS = rowsOf('daan-books'), OUYI = rowsOf('ouyi'), JL = rowsOf('jinglun');
 /** 假向量：同一段文字总算出同一条 */
 const fakeVec = (t, salt = 0) => { let h = 7 + salt; return Array.from({ length: 1024 }, (_, i) => { h = (h * 31 + (t.codePointAt(i % t.length) || 0)) % 9973; return h / 9973 - 0.5; }); };
 const vecsOf = (rows) => rows.map((r) => ({ id: r.cid, values: fakeVec(r.text), metadata: { t: r.text, title: r.title, series: r.series, path: r.path, kind: r.kind } }));
@@ -24,7 +25,7 @@ function world({ salt = 0, flaky = 0 } = {}) {
   const ins = db.prepare('INSERT INTO chunks_fts VALUES (?,?,?,?,?,?,?)');
   for (const o of old) ins.run(cjkBigrams(o.t).join(' '), o.id, o.t, '旧', '旧', 's01/01.txt', '讲记');
   const idx = { 'foyue-wenku': new Map(old.map((o) => [o.id, { id: o.id, values: fakeVec(o.t), metadata: { t: o.t } }])) };
-  const writes = [];
+  const writes = [], meta = {};
   let fails = flaky;
   const ok = (result) => new Response(JSON.stringify({ success: true, result, errors: [] }));
   const fetch = async (url, init = {}) => {
@@ -40,13 +41,15 @@ function world({ salt = 0, flaky = 0 } = {}) {
       return ok([{ success: true, results: db.prepare(sql).all(...params) }]);
     }
     if (p === '/vectorize/v2/indexes') { const o = JSON.parse(body); idx[o.name] = new Map(); writes.push('create ' + o.name); return ok(o); }
-    const [, name, act] = p.match(/^\/vectorize\/v2\/indexes\/([^/]+)(?:\/(\w+))?$/);
+    const [, name, act] = p.match(/^\/vectorize\/v2\/indexes\/([^/]+)(?:\/([\w/]+))?$/);
     if (!idx[name]) return new Response('{"success":false,"errors":[{"message":"not found"}]}', { status: 404 });
     if (!act) return ok({ name, config: { dimensions: 1024, metric: 'cosine' } });
     if (act === 'list') {
       const all = [...idx[name].keys()], from = Number(u.searchParams.get('cursor') || 0), n = Number(u.searchParams.get('count'));
       return ok({ vectors: all.slice(from, from + n).map((id) => ({ id })), isTruncated: from + n < all.length, nextCursor: from + n < all.length ? String(from + n) : null });
     }
+    if (act === 'metadata_index/list') return ok({ metadataIndexes: meta[name] || [] });
+    if (act === 'metadata_index/create') { const o = JSON.parse(body); (meta[name] ||= []).push(o); writes.push(`filter ${name} ${o.propertyName} ${o.indexType}`); return ok({ mutationId: 'm' }); }
     if (act === 'get_by_ids') return ok(JSON.parse(body).ids.map((i) => idx[name].get(i)).filter(Boolean));
     if (act === 'delete_by_ids') { for (const i of JSON.parse(body).ids) idx[name].delete(i); writes.push('delete ' + name); return ok({}); }
     if (act === 'upsert' || act === 'insert') {
@@ -66,7 +69,7 @@ function world({ salt = 0, flaky = 0 } = {}) {
 
 test('check writes nothing', async () => {
   const w = world();
-  for (const [s, r] of [['daan-books', BOOKS], ['ouyi', OUYI]]) assert.equal((await w.go('check', s, r)).willAdd, r.length);
+  for (const [s, r] of [['daan-books', BOOKS], ['ouyi', OUYI], ['jinglun', JL]]) assert.equal((await w.go('check', s, r)).willAdd, r.length);
   assert.deepEqual(w.writes, []);
 });
 
@@ -95,6 +98,22 @@ test('ouyi goes to its own index and table; modern Simplified words find the Tra
   const text = w.db.prepare("SELECT text FROM chunks_ouyi WHERE cid='oy01-01-000'").get().text;
   assert.equal(text, OUYI[0].text);                       // 存的仍是繁体原文，一字不改
   assert.ok(![...w.idx['foyue-ouyi'].keys()].some((id) => id.startsWith('oy13')));
+});
+
+test('jinglun goes to its own index; the filter by book exists before any vector; page and section are kept', async () => {
+  const w = world();
+  await w.go('write', 'jinglun', JL);
+  await w.go('write', 'jinglun', JL);
+  assert.deepEqual(w.writes.filter((x) => /jinglun/.test(x) && !/^(CREATE|INSERT|DELETE)/.test(x)).slice(0, 3),
+    ['create foyue-jinglun', 'filter foyue-jinglun sid string', 'upsert foyue-jinglun']);
+  assert.equal(w.writes.filter((x) => x.startsWith('filter')).length, 1);
+  assert.deepEqual({ ...w.count('chunks_jinglun') }, { n: JL.length, d: JL.length });
+  assert.equal(w.count('chunks_fts').n, 1200);
+  const row = w.db.prepare("SELECT * FROM chunks_jinglun WHERE text LIKE '%一發心住（斷三界見惑盡%'").get();
+  assert.equal(row.sec, '別教');
+  assert.match(row.ref, /^T46n1931, p\. 778b/);
+  for (const q of ['初发心住', '璎珞', '十回向', '一心三观', '檀波罗蜜']) assert.ok(w.search('chunks_jinglun', foldHan(q)).length > 0, q);
+  await assert.rejects(w.go('write', 'ouyi', JL), /不属于/);
 });
 
 test('wrong model: stops before writing', async () => {
