@@ -76,11 +76,12 @@ qa_index = []
 warnings = []
 written = 0
 
-# 蕅益大师文库（oy*）由 build_ouyi.py 单独构建，源头是 CBETA，这里不重建也不抹掉，末尾原样并回目录
+# 蕅益大师文库（oy*）、经论文库（jl*）由 build_ouyi.py、build_jinglun.py 单独构建，源头是 CBETA，
+# 这里不重建也不抹掉，末尾原样并回目录
 if OUT_TEXT.exists():
     import shutil
     for d in OUT_TEXT.iterdir():
-        if not (d.is_dir() and d.name.startswith('oy')):
+        if not (d.is_dir() and d.name.startswith(('oy', 'jl'))):
             shutil.rmtree(d) if d.is_dir() else d.unlink()
 OUT_TEXT.mkdir(parents=True, exist_ok=True)
 old_lib = json.loads(OUT_INDEX.read_text('utf-8')) if OUT_INDEX.exists() else {}
@@ -205,11 +206,12 @@ library = {
     'seriesCount': len(series_index),
     'chapterCount': sum(s['count'] for s in series_index),
     'qaCount': len(qa_index),
-    'series': series_index + ouyi,   # 上面三个数目只算大安法师文库，蕅益大师文库另计
+    'series': series_index + ouyi,   # 上面三个数目只算大安法师文库，蕅益大师文库与经论文库另计
     'qa': qa_index,
 }
-if old_lib.get('ouyiAt'):
-    library['ouyiAt'] = old_lib['ouyiAt']
+for k in ('ouyiAt', 'jinglunAt'):
+    if old_lib.get(k):
+        library[k] = old_lib[k]
 OUT_INDEX.write_text(json.dumps(library, ensure_ascii=False, indent=1), 'utf-8')
 
 total_mb = sum(f.stat().st_size for f in OUT_TEXT.rglob('*.txt')) / 1e6

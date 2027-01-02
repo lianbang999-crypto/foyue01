@@ -22,9 +22,9 @@ on:
         options: [check, write, remove]
         default: check
       set:
-        description: 'daan-books 大安法师七部著述 / ouyi 蕅益大师文库 / daan-missing 补上缺的旧向量'
+        description: 'daan-books 大安法师七部著述 / ouyi 蕅益大师文库 / jinglun 经论文库 / daan-missing 补上缺的旧向量'
         type: choice
-        options: [both, daan-books, ouyi, daan-missing]
+        options: [both, daan-books, ouyi, jinglun, daan-missing]
         default: both
 
 permissions:
